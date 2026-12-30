@@ -41,6 +41,14 @@ Item {
         return String(rawTitle).trim()
     }
 
+    function zoomCurrentTab(step) {
+        if (!currentProfile)
+            return
+        var scaling = Math.max(appSettings.minimumFontScaling,
+                               Math.min(currentProfile.fontScaling + step, appSettings.maximumFontScaling))
+        currentProfile.fontZoomOffset = scaling - appSettings.fontScaling
+    }
+
     function addTab() {
         var profile = profileFactory.createObject(tabsRoot)
         if (!profile)
@@ -71,7 +79,10 @@ Item {
 
     Component {
         id: profileFactory
-        TerminalProfile { fontScaling: appSettings.fontScaling }
+        TerminalProfile {
+            fontScaling: Math.max(appSettings.minimumFontScaling,
+                                  Math.min(appSettings.fontScaling + fontZoomOffset, appSettings.maximumFontScaling))
+        }
     }
 
     Component.onCompleted: addTab()

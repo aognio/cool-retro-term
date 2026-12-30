@@ -21,6 +21,35 @@ class TerminalProtocolTest : public QObject
     Q_OBJECT
 
 private slots:
+    void themeDefaultsLeaveExplicitColorsAlone()
+    {
+        TerminalDisplay terminal;
+        terminal.setColorScheme(QStringLiteral("cool-retro-term"));
+        const auto *table = terminal.colorTable();
+        const auto systemRed = CharacterColor(COLOR_SPACE_SYSTEM, 1);
+        const auto indexedBlue = CharacterColor(COLOR_SPACE_256, 33);
+        const auto truecolor = CharacterColor(COLOR_SPACE_RGB, 0x123456);
+        const QColor red = systemRed.color(table);
+        const QColor blue = indexedBlue.color(table);
+        const QColor foreground(QStringLiteral("#839496"));
+        const QColor background(QStringLiteral("#002b36"));
+
+        terminal.setDefaultForegroundColor(foreground);
+        terminal.setDefaultBackgroundColor(background);
+        QCOMPARE(table[DEFAULT_FORE_COLOR].color, foreground);
+        QCOMPARE(table[DEFAULT_BACK_COLOR].color, background);
+        QCOMPARE(table[DEFAULT_FORE_COLOR + BASE_COLORS].color, foreground);
+        QCOMPARE(table[DEFAULT_BACK_COLOR + BASE_COLORS].color, background);
+        QCOMPARE(systemRed.color(table), red);
+        QCOMPARE(indexedBlue.color(table), blue);
+        QCOMPARE(truecolor.color(table), QColor(QStringLiteral("#123456")));
+
+        terminal.setColorScheme(QStringLiteral("BlackOnWhite"));
+        QCOMPARE(table[DEFAULT_FORE_COLOR].color, foreground);
+        QCOMPARE(table[DEFAULT_BACK_COLOR].color, background);
+        QCOMPARE(terminal.fillColor(), background);
+    }
+
     void mouseReports_data()
     {
         QTest::addColumn<int>("mode");

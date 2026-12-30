@@ -120,14 +120,14 @@ ColumnLayout {
                 Component.onCompleted: updateIndex()
             }
             Label {
-                text: qsTr("Scaling")
+                text: qsTr("Default Scaling")
             }
             RowLayout {
                 Layout.fillWidth: true
                 Slider {
                     Layout.fillWidth: true
                     id: fontScalingChanger
-                    onValueChanged: appSettings.fontScaling = value
+                    onMoved: appSettings.fontScaling = value
                     value: appSettings.fontScaling
                     stepSize: 0.05
                     from: appSettings.minimumFontScaling
@@ -184,8 +184,14 @@ ColumnLayout {
             anchors.fill: parent
             ColumnLayout {
                 Layout.fillWidth: true
+                CheckBox {
+                    text: qsTr("Preserve Terminal Colors")
+                    checked: terminalProfile.preserveTerminalColors
+                    onToggled: terminalProfile.preserveTerminalColors = checked
+                }
                 CheckableSlider {
                     name: qsTr("Chroma Color")
+                    enabled: !terminalProfile.preserveTerminalColors
                     onNewValue: function(newValue) { terminalProfile.chromaColor = newValue }
                     value: terminalProfile.chromaColor
                 }
@@ -193,7 +199,7 @@ ColumnLayout {
                     name: qsTr("Saturation Color")
                     onNewValue: function(newValue) { terminalProfile.saturationColor = newValue }
                     value: terminalProfile.saturationColor
-                    enabled: terminalProfile.chromaColor !== 0
+                    enabled: !terminalProfile.preserveTerminalColors && terminalProfile.chromaColor !== 0
                 }
             }
             RowLayout {

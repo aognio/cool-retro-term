@@ -122,6 +122,8 @@ float randomPass(vec2 coords){
 
 vec3 convertWithChroma(vec3 inColor) {
 #if CRT_CHROMA == 1
+    if (chromaColor < 0.0)
+        return inColor;
     float grey = rgb2grey(inColor);
     float denom = max(grey, 0.0001);
     vec3 foregroundColor = mix(fontColor.rgb, inColor * fontColor.rgb / denom, chromaColor);

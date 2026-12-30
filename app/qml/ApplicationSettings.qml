@@ -62,14 +62,6 @@ QtObject {
 
     signal initializedSettings
 
-    function incrementScaling() {
-        fontScaling = Math.min(fontScaling + 0.05, maximumFontScaling)
-    }
-
-    function decrementScaling() {
-        fontScaling = Math.max(fontScaling - 0.05, minimumFontScaling)
-    }
-
     function close() {
         storeSettings()
         storeCustomProfiles()
@@ -699,6 +691,7 @@ QtObject {
             "brightness": 0.5,
             "burnIn": 0,
             "chromaColor": 0,
+            "preserveTerminalColors": true,
             "contrast": 1,
             "flickering": 0,
             "fontColor": foreground,

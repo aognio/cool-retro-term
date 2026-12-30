@@ -31,7 +31,7 @@ Item {
         var rasterMode = terminalProfile.rasterization;
         var burnInOn = terminalProfile.burnIn > 0 ? 1 : 0;
         var frameOn = terminalProfile.frameEnabled ? 1 : 0;
-        var chromaOn = terminalProfile.chromaColor > 0 ? 1 : 0;
+        var chromaOn = chromaColor > 0 || terminalProfile.preserveTerminalColors ? 1 : 0;
         return "qrc:/shaders/terminal_dynamic_raster" + rasterMode +
                "_burn" + burnInOn +
                "_frame" + frameOn +
@@ -61,7 +61,8 @@ Item {
     property real screenCurvature: terminalProfile.screenCurvature * appSettings.screenCurvatureSize * terminalWindow.normalizedWindowScale
     property real frameSize: terminalProfile.frameSize * terminalWindow.normalizedWindowScale
 
-    property real chromaColor: terminalProfile.chromaColor
+    // A negative phosphor mix selects native terminal RGB in the color-capable shader.
+    readonly property real chromaColor: terminalProfile.preserveTerminalColors ? -1 : terminalProfile.chromaColor
 
     property real ambientLight: terminalProfile.ambientLight * 0.2
 
@@ -181,8 +182,6 @@ Item {
         property real bloom: bloomSource ? terminalProfile.bloom * 2.5 : 0
 
         property real screenCurvature: parent.screenCurvature
-
-        property real chromaColor: terminalProfile.chromaColor;
 
         property real rgbShift: terminalProfile.rgbShift * (4.0 / width) * terminalProfile.totalFontScaling
 

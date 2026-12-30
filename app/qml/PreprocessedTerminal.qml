@@ -100,13 +100,23 @@ Item{
         kterminal.update()
     }
 
+    Rectangle {
+        id: terminalSurface
+        width: kterminal.totalWidth
+        height: kterminal.totalHeight
+        color: terminalProfile.preserveTerminalColors ? terminalProfile._backgroundColor : "black"
+    }
+
     QMLTermWidget {
         id: kterminal
+        parent: terminalSurface
+        x: margin
+        y: margin
 
         property int textureResolutionScale: terminalProfile.lowResolutionFont ? Screen.devicePixelRatio : 1
         property int margin: terminalProfile.margin / screenScaling
-        property int totalWidth: Math.floor(parent.width / (screenScaling * fontWidth))
-        property int totalHeight: Math.floor(parent.height / screenScaling)
+        property int totalWidth: Math.floor(terminalContainer.width / (screenScaling * fontWidth))
+        property int totalHeight: Math.floor(terminalContainer.height / screenScaling)
 
         property int rawWidth: totalWidth - 2 * margin
         property int rawHeight: totalHeight - 2 * margin
@@ -129,6 +139,10 @@ Item{
         visualUpdatesEnabled: terminalContainer.renderingActive
 
         colorScheme: "cool-retro-term"
+        // The legacy shader expects white-on-black input. Native RGB instead
+        // uses the theme for default colors only; ANSI entries remain separate.
+        defaultForegroundColor: terminalProfile.preserveTerminalColors ? terminalProfile._fontColor : "white"
+        defaultBackgroundColor: terminalSurface.color
 
         session: QMLTermSession {
             id: ksession
@@ -319,14 +333,13 @@ Item{
 
     ShaderEffectSource{
         id: kterminalSource
-        sourceItem: kterminal
+        sourceItem: terminalSurface
         hideSource: true
         live: terminalContainer.renderingActive
         onLiveChanged: if (live) scheduleUpdate()
         wrapMode: ShaderEffectSource.Repeat
         visible: false
         textureSize: Qt.size(kterminal.totalWidth * scaleTexture, kterminal.totalHeight * scaleTexture)
-        sourceRect: Qt.rect(-kterminal.margin, -kterminal.margin, kterminal.totalWidth, kterminal.totalHeight)
     }
 
     Item {

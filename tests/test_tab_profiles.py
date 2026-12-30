@@ -12,6 +12,7 @@ os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['QT_QUICK_BACKEND'] = 'software'
 os.environ['QT_QUICK_CONTROLS_STYLE'] = 'Fusion'
 from PySide6.QtCore import QUrl, qInstallMessageHandler
+from PySide6.QtGui import QKeySequence, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression, QQmlIncubationController, qmlContext
@@ -43,6 +44,8 @@ Item {
     property bool fullCursorHeight
     property bool blinkingCursor
     property string colorScheme
+    property color defaultForegroundColor
+    property color defaultBackgroundColor
     property QtObject session
     property size terminalSize: Qt.size(80, 24)
     property size fontMetrics: Qt.size(8, 16)
@@ -141,9 +144,20 @@ Item { property Item terminal }''',
         w1.applyProfile(profile('GNOME Solarized Dark'))
         assert(a2._backgroundColor === '#002b36' && a2.burnIn === 0 && a2.rasterization === 4, 'new profile applied to active tab')
         assert(a2.fontName === 'JETBRAINS_MONO', 'font manager received the profile')
+        assert(a2.snapshot().preserveTerminalColors && !b1.preserveTerminalColors,
+               'the modern profile enables native colors on its own tab only')
         const shader = a.children[0].children.find(item => item.currentIndex === a.currentIndex).children
             .find(item => item.terminalProfile === a2)
         assert(shader && shader.backgroundColor.toString() === '#002b36', 'active renderer uses the tab profile')
+        const terminal = shader.children.find(item => item.mainTerminal !== undefined).mainTerminal
+        assert(terminal.defaultForegroundColor.toString() === '#839496' &&
+               terminal.defaultBackgroundColor.toString() === '#002b36', 'native default colors match the profile')
+        assert(shader.chromaColor < 0 && shader.dynamicFragmentPath().endsWith('_chroma1.frag.qsb'),
+               'modern profile uses the native color path, even at zero phosphor chroma')
+        w1.applyProfile(profile('Monochrome Green'))
+        assert(!a2.preserveTerminalColors && terminal.defaultForegroundColor.toString() === '#ffffff' &&
+               terminal.defaultBackgroundColor.toString() === '#000000', 'retro profiles restore phosphor tint')
+        w1.applyProfile(profile('GNOME Solarized Dark'))
         assert(shader.renderingActive && shader.localSelectionMode, 'active tab renders and defaults to local selection')
         shader.localSelectionMode = false
         assert(JSON.stringify(b1.snapshot()) === initial, 'another window did not change')
@@ -176,5 +190,33 @@ Item { property Item terminal }''',
         return true
     })()''')
     flush()
+    w1 = evaluate('windowsModel.get(0).window')
+    w2 = evaluate('windowsModel.get(1).window')
+    assert isinstance(w1, QWindow) and isinstance(w2, QWindow)
+    evaluate('windowsModel.get(0).window.settingsWindow.hide(); windowsModel.get(1).window.settingsWindow.hide()')
+    w1.requestActivate()
+    flush()
+    assert w1.isActive(), 'first window must have keyboard focus'
+    baseline = evaluate('appSettings.fontScaling')
+    zoom_in = QKeySequence.keyBindings(QKeySequence.StandardKey.ZoomIn)[0]
+    zoom_out = QKeySequence.keyBindings(QKeySequence.StandardKey.ZoomOut)[0]
+
+    def scaling(window):
+        return evaluate(f'windowsModel.get({window}).window.contentItem.children'
+                        '.find(item => item.addTab !== undefined).currentProfile.fontScaling')
+
+    QTest.keySequence(w1, zoom_in)
+    assert abs(scaling(0) - (baseline + 0.05)) < 1e-9, 'keyboard zoom affects the focused tab'
+    assert scaling(1) == baseline and evaluate('appSettings.fontScaling') == baseline
+    evaluate('windowsModel.get(0).window.contentItem.children.find(item => item.addTab !== undefined).currentIndex = 1')
+    assert scaling(0) == baseline, 'another tab in the same window keeps its size'
+    evaluate('windowsModel.get(0).window.contentItem.children.find(item => item.addTab !== undefined).currentIndex = 0')
+    assert abs(scaling(0) - (baseline + 0.05)) < 1e-9, 'returning to the tab restores its zoom'
+    w2.requestActivate()
+    flush()
+    assert w2.isActive(), 'second window must have keyboard focus'
+    QTest.keySequence(w2, zoom_out)
+    assert abs(scaling(1) - (baseline - 0.05)) < 1e-9
+    assert abs(scaling(0) - (baseline + 0.05)) < 1e-9, 'the previously focused window keeps its zoom'
     assert not errors, errors
-    print('Verified profile isolation across two Qt windows and three tabs')
+    print('Verified profile, color, and keyboard zoom isolation across two Qt windows')

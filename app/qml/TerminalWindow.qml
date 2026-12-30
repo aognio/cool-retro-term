@@ -128,13 +128,15 @@ ApplicationWindow {
         id: zoomIn
         text: qsTr("Zoom In")
         shortcut: StandardKey.ZoomIn
-        onTriggered: appSettings.incrementScaling()
+        enabled: terminalWindow.active && terminalTabs.currentProfile !== null
+        onTriggered: terminalTabs.zoomCurrentTab(0.05)
     }
     Action {
         id: zoomOut
         text: qsTr("Zoom Out")
         shortcut: StandardKey.ZoomOut
-        onTriggered: appSettings.decrementScaling()
+        enabled: zoomIn.enabled
+        onTriggered: terminalTabs.zoomCurrentTab(-0.05)
     }
     Action {
         id: showAboutAction

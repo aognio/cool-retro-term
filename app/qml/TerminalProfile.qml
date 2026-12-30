@@ -26,6 +26,7 @@ QtObject {
     property real glowingLine: 0.2
     property real burnIn: 0.25
     property real bloom: 0.55
+    property bool preserveTerminalColors: false
     property real chromaColor: 0.25
     property real saturationColor: 0.25
     property real jitter: 0.2
@@ -49,6 +50,7 @@ QtObject {
     readonly property int system_fonts: 1
 
     readonly property real baseFontScaling: 0.75
+    property real fontZoomOffset: 0.0 // Session-local; never stored in a profile.
     property real fontScaling: 1.0
     readonly property real totalFontScaling: baseFontScaling * fontScaling
     property alias rasterization: fontManager.rasterization
@@ -69,6 +71,7 @@ QtObject {
     readonly property var fields: ({
         backgroundColor: "_backgroundColor", fontColor: "_fontColor",
         flickering: "flickering", horizontalSync: "horizontalSync", staticNoise: "staticNoise",
+        preserveTerminalColors: "preserveTerminalColors",
         chromaColor: "chromaColor", saturationColor: "saturationColor",
         screenCurvature: "screenCurvature", glowingLine: "glowingLine", burnIn: "burnIn", bloom: "bloom",
         rasterization: "rasterization", jitter: "jitter", rgbShift: "rgbShift",
@@ -90,6 +93,9 @@ QtObject {
         // Old profiles and unknown values never inherit a more permissive policy.
         clipboardPolicy = settings.clipboardPolicy === 0 || settings.clipboardPolicy === 2
                 ? settings.clipboardPolicy : 1
+        // Presets that specify a phosphor mix but predate the color mode keep their original tint.
+        if (settings.preserveTerminalColors === undefined && settings.chromaColor !== undefined)
+            preserveTerminalColors = false
         // Set rasterization and font source before the name: both filter the font list.
         for (var key of Object.keys(fields)) {
             if (settings[key] !== undefined)

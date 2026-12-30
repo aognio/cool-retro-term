@@ -1,0 +1,72 @@
+diff --git a/lib/TerminalDisplay.cpp b/lib/TerminalDisplay.cpp
+index d6c1edf..c0b3f7c 100644
+--- a/lib/TerminalDisplay.cpp
++++ b/lib/TerminalDisplay.cpp
+@@ -184,6 +184,25 @@ void TerminalDisplay::setForegroundColor(const QColor& color)
+ 
+     update();
+ }
++void TerminalDisplay::setDefaultForegroundColor(const QColor &color)
++{
++    if (!color.isValid())
++        return;
++    _defaultForegroundColor = color;
++    _colorTable[DEFAULT_FORE_COLOR + BASE_COLORS].color = color;
++    setForegroundColor(color);
++}
++
++void TerminalDisplay::setDefaultBackgroundColor(const QColor &color)
++{
++    if (!color.isValid())
++        return;
++    _defaultBackgroundColor = color;
++    _colorTable[DEFAULT_BACK_COLOR + BASE_COLORS].color = color;
++    setFillColor(color);
++    setBackgroundColor(color);
++}
++
+ void TerminalDisplay::setColorTable(const ColorEntry table[])
+ {
+   for (int i = 0; i < TABLE_COLORS; i++)
+@@ -3841,6 +3860,8 @@ void TerminalDisplay::setColorScheme(const QString &name)
+         setColorTable(table);
+ 
+         setFillColor(cs->backgroundColor());
++        setDefaultForegroundColor(_defaultForegroundColor);
++        setDefaultBackgroundColor(_defaultBackgroundColor);
+         _colorScheme = name;
+         emit colorSchemeChanged();
+     }
+diff --git a/lib/TerminalDisplay.h b/lib/TerminalDisplay.h
+index 6f10aef..949664c 100644
+--- a/lib/TerminalDisplay.h
++++ b/lib/TerminalDisplay.h
+@@ -96,6 +96,8 @@ class KONSOLEPRIVATE_EXPORT TerminalDisplay : public QQuickPaintedItem
+    Q_PROPERTY(KSession* session         READ getSession      WRITE setSession     NOTIFY sessionChanged          )
+    Q_PROPERTY(QFont font                READ getVTFont       WRITE setVTFont      NOTIFY vtFontChanged           )
+    Q_PROPERTY(QString colorScheme       READ colorScheme     WRITE setColorScheme NOTIFY colorSchemeChanged      )
++   Q_PROPERTY(QColor defaultForegroundColor READ defaultForegroundColor WRITE setDefaultForegroundColor)
++   Q_PROPERTY(QColor defaultBackgroundColor READ defaultBackgroundColor WRITE setDefaultBackgroundColor)
+    Q_PROPERTY(QSize terminalSize        READ getTerminalSize                      NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int lineSpacing           READ lineSpacing     WRITE setLineSpacing NOTIFY lineSpacingChanged      )
+    Q_PROPERTY(bool terminalUsesMouse    READ getUsesMouse                         NOTIFY usesMouseChanged        )
+@@ -123,6 +125,10 @@ public:
+     const ColorEntry* colorTable() const;
+     /** Sets the terminal color palette used by the display. */
+     void setColorTable(const ColorEntry table[]);
++    QColor defaultForegroundColor() const { return _defaultForegroundColor; }
++    QColor defaultBackgroundColor() const { return _defaultBackgroundColor; }
++    void setDefaultForegroundColor(const QColor &color);
++    void setDefaultBackgroundColor(const QColor &color);
+     /**
+      * Sets the seed used to generate random colors for the display
+      * (in color schemes that support them).
+@@ -934,6 +940,8 @@ private:
+ 
+     uint _lineSpacing;
+     QString _colorScheme;
++    QColor _defaultForegroundColor;
++    QColor _defaultBackgroundColor;
+     bool _colorsInverted; // true during visual bell
+ 
+     QSize _size;
