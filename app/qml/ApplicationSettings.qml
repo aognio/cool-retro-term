@@ -842,6 +842,58 @@ QtObject {
         }
     }
 
+    function appendModernProfile(name, foreground, background) {
+        // Supply the whole profile so loading it never inherits a CRT effect.
+        var profile = {
+            "ambientLight": 0,
+            "backgroundColor": background,
+            "bloom": 0,
+            "brightness": 0.5,
+            "burnIn": 0,
+            "chromaColor": 0,
+            "contrast": 1,
+            "flickering": 0,
+            "fontColor": foreground,
+            "fontName": "JETBRAINS_MONO",
+            "fontSource": bundled_fonts,
+            "fontWidth": 1,
+            "lineSpacing": 0.1,
+            "glowingLine": 0,
+            "horizontalSync": 0,
+            "jitter": 0,
+            "rasterization": modern_rasterization,
+            "rgbShift": 0,
+            "saturationColor": 0,
+            "screenCurvature": 0,
+            "screenRadius": 0,
+            "staticNoise": 0,
+            "windowOpacity": 1,
+            "margin": 0.15,
+            "blinkingCursor": false,
+            "frameSize": 0,
+            "frameColor": "#ffffff",
+            "frameShininess": 0
+        }
+        profilesList.append({"text": name, "obj_string": stringify(profile), "builtin": true})
+    }
+
+    function loadModernProfiles() {
+        // Foreground/background adaptations, not ANSI palette imports.
+        appendModernProfile("Terminal.app Basic", "#000000", "#ffffff")
+        appendModernProfile("Terminal.app Grass", "#fff0a5", "#13773d")
+        appendModernProfile("Terminal.app Homebrew", "#00ff00", "#000000")
+        appendModernProfile("Terminal.app Novel", "#3b2322", "#dfdbc3")
+        appendModernProfile("Terminal.app Ocean", "#ffffff", "#224fbc")
+        appendModernProfile("Terminal.app Pro", "#f2f2f2", "#000000")
+
+        appendModernProfile("GNOME Dark", "#d0cfcc", "#171421")
+        appendModernProfile("GNOME Light", "#171421", "#ffffff")
+        appendModernProfile("GNOME Solarized Dark", "#839496", "#002b36")
+        appendModernProfile("GNOME Solarized Light", "#586e75", "#fdf6e3")
+        appendModernProfile("GNOME Tango Dark", "#eeeeec", "#2e3436")
+        appendModernProfile("GNOME Ubuntu", "#ffffff", "#300a24")
+    }
+
     function getProfileIndexByName(name) {
         for (var i = 0; i < profilesList.count; i++) {
             if (profilesList.get(i).text === name)
@@ -860,6 +912,7 @@ QtObject {
             loadSettings()
         }
 
+        loadModernProfiles()
         loadCustomProfiles()
 
         var profileArgPosition = args.indexOf("--profile")
