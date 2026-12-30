@@ -11,6 +11,7 @@ QtObject {
     property real contrast: 0.8
     property real brightness: 0.5
     property bool blinkingCursor: false
+    property int clipboardPolicy: 1 // QMLTermSession.Ask
 
     property string _backgroundColor: "#000000"
     property string _fontColor: "#ff8100"
@@ -81,10 +82,14 @@ QtObject {
         var settings = {}
         for (var key of Object.keys(fields))
             settings[key] = profile[fields[key]]
+        settings.clipboardPolicy = clipboardPolicy
         return settings
     }
 
     function apply(settings) {
+        // Old profiles and unknown values never inherit a more permissive policy.
+        clipboardPolicy = settings.clipboardPolicy === 0 || settings.clipboardPolicy === 2
+                ? settings.clipboardPolicy : 1
         // Set rasterization and font source before the name: both filter the font list.
         for (var key of Object.keys(fields)) {
             if (settings[key] !== undefined)

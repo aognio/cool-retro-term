@@ -18,6 +18,7 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 *******************************************************************************/
 import QtQuick 2.2
+import QtQuick.Window
 import Qt5Compat.GraphicalEffects
 
 import "utils.js" as Utils
@@ -29,7 +30,8 @@ ShaderTerminal {
     property bool isActive: false
     signal sessionFinished()
 
-    property bool loadBloomEffect: terminalProfile.bloom > 0 || terminalProfile._frameShininess > 0
+    renderingActive: isActive && terminalWindow.visible && terminalWindow.visibility !== Window.Minimized
+    property bool loadBloomEffect: renderingActive && (terminalProfile.bloom > 0 || terminalProfile._frameShininess > 0)
 
     id: mainShader
     opacity: terminalProfile.windowOpacity * 0.3 + 0.7
@@ -48,6 +50,7 @@ ShaderTerminal {
         terminalProfile: mainShader.terminalProfile
         anchors.fill: parent
         isActive: mainShader.isActive
+        renderingActive: mainShader.renderingActive
         onSessionFinished: mainShader.sessionFinished()
     }
 

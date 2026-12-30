@@ -1,0 +1,2 @@
+# Unified patches must retain whitespace from upstream context lines.
+patches/qmltermwidget/*.patch whitespace=-blank-at-eol,-blank-at-eof

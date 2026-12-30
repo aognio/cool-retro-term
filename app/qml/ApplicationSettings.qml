@@ -54,6 +54,7 @@ QtObject {
     property bool defaultLocalSelectionMode: true
     property bool localScrollbackOnly: false
     property bool copyOnSelect: false
+    property int osc52MaxKiB: 1024
     property string localSelectionShortcut: isMacOS ? "Meta+Shift+M" : "Ctrl+Shift+M"
 
     // New tabs copy this startup default; interactive edits never mutate it.
@@ -98,6 +99,7 @@ QtObject {
             "defaultLocalSelectionMode": defaultLocalSelectionMode,
             "localScrollbackOnly": localScrollbackOnly,
             "copyOnSelect": copyOnSelect,
+            "osc52MaxKiB": osc52MaxKiB,
             "localSelectionShortcut": localSelectionShortcut
         }
         return stringify(settings)
@@ -158,6 +160,7 @@ QtObject {
         defaultLocalSelectionMode = settings.defaultLocalSelectionMode ?? defaultLocalSelectionMode
         localScrollbackOnly = settings.localScrollbackOnly ?? localScrollbackOnly
         copyOnSelect = settings.copyOnSelect ?? copyOnSelect
+        osc52MaxKiB = Math.min(16384, Math.max(1, settings.osc52MaxKiB ?? osc52MaxKiB))
         localSelectionShortcut = settings.localSelectionShortcut ?? localSelectionShortcut
     }
 

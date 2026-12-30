@@ -25,6 +25,7 @@ import "utils.js" as Utils
 Item {
     id: shaderTerminal
     required property TerminalProfile terminalProfile
+    property bool renderingActive: true
 
     function dynamicFragmentPath() {
         var rasterMode = terminalProfile.rasterization;
@@ -107,7 +108,9 @@ Item {
         // We progressively disable rasterization from 4x up to 2x resolution.
         property real rasterizationIntensity: Utils.smoothstep(2.0, 4.0, _screenDensity)
 
-        property real time: timeManager ? timeManager.time : 0
+        property real time: renderingActive && timeManager &&
+                            (flickering || horizontalSync || glowingLine || jitter || staticNoise || burnIn)
+                            ? timeManager.time : 0
         property ShaderEffectSource noiseSource: noiseShaderSource
 
         property real frameSize: parent.frameSize
@@ -115,6 +118,7 @@ Item {
         property real bloom: parent.bloomSource ? terminalProfile.bloom * 2.5 : 0
 
         anchors.fill: parent
+        visible: shaderTerminal.renderingActive
         blending: false
 
         Image {
@@ -142,7 +146,7 @@ Item {
     Loader {
         id: terminalFrameLoader
 
-        active: terminalProfile.frameEnabled
+        active: renderingActive && terminalProfile.frameEnabled
 
         width: staticShader.width
         height: staticShader.height
@@ -197,6 +201,8 @@ Item {
 
     ShaderEffectSource {
         id: frameBuffer
+        live: shaderTerminal.renderingActive
+        onLiveChanged: if (live) scheduleUpdate()
         visible: false
         sourceItem: staticShader
         hideSource: true

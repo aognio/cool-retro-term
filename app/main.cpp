@@ -60,6 +60,7 @@ int main(int argc, char *argv[])
 
     // Qt6 macOS default look is still lacking, so let's force Fusion for now
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
 #endif
 
     if (argc>1 && (!strcmp(argv[1],"-h") || !strcmp(argv[1],"--help"))) {
@@ -84,7 +85,6 @@ int main(int argc, char *argv[])
     }
 
     QApplication app(argc, argv);
-    app.setAttribute(Qt::AA_MacDontSwapCtrlAndMeta, true);
     app.setApplicationName(QStringLiteral("cool-retro-term"));
     app.setOrganizationName(QStringLiteral("cool-retro-term"));
     app.setOrganizationDomain(QStringLiteral("cool-retro-term"));

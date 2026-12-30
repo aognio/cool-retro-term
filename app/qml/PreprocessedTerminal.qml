@@ -20,6 +20,7 @@
 
 import QtQuick 2.2
 import QtQuick.Controls 2.0
+import QtQuick.Layouts 1.3
 
 import QMLTermWidget 2.0
 
@@ -42,6 +43,7 @@ Item{
     property alias title: ksession.title
     property alias kterminal: kterminal
     property bool isActive: false
+    property bool renderingActive: true
     property bool localSelectionMode: false
 
     onIsActiveChanged: if (!isActive && kterminal) kterminal.cancelMouseGesture()
@@ -124,12 +126,19 @@ Item{
         forceLocalSelection: terminalContainer.localSelectionMode
         localScrollbackOnly: appSettings.localScrollbackOnly
         copyOnSelect: appSettings.copyOnSelect
+        visualUpdatesEnabled: terminalContainer.renderingActive
 
         colorScheme: "cool-retro-term"
 
         session: QMLTermSession {
             id: ksession
+            clipboardPolicy: terminalProfile.clipboardPolicy
+            osc52MaxBytes: appSettings.osc52MaxKiB * 1024
 
+            onClipboardConsentRequested: function(primarySelection, byteCount) {
+                clipboardPrompt.primarySelection = primarySelection
+                clipboardPrompt.byteCount = byteCount
+            }
             onFinished: {
                 terminalContainer.sessionFinished()
             }
@@ -278,10 +287,42 @@ Item{
                            (y - cc.height * (1+distortion) * distortion) * (kterminal.totalHeight))
         }
     }
+    Pane {
+        id: clipboardPrompt
+        z: 2
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 12
+        width: Math.min(420, parent.width - 24)
+        visible: terminalContainer.isActive && ksession.clipboardWritePending
+        property bool primarySelection: false
+        property int byteCount: 0
+
+        ColumnLayout {
+            width: clipboardPrompt.availableWidth
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: clipboardPrompt.primarySelection
+                    ? qsTr("This tab wants to write %1 bytes to the primary selection.").arg(clipboardPrompt.byteCount)
+                    : qsTr("This tab wants to write %1 bytes to your clipboard.").arg(clipboardPrompt.byteCount)
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Button { text: qsTr("Deny"); onClicked: ksession.resolveClipboardWrite(false, false) }
+                Button { text: qsTr("Allow Once"); onClicked: ksession.resolveClipboardWrite(true, false) }
+                Button { text: qsTr("Allow for Session"); onClicked: ksession.resolveClipboardWrite(true, true) }
+            }
+        }
+    }
+
     ShaderEffectSource{
         id: kterminalSource
         sourceItem: kterminal
         hideSource: true
+        live: terminalContainer.renderingActive
+        onLiveChanged: if (live) scheduleUpdate()
         wrapMode: ShaderEffectSource.Repeat
         visible: false
         textureSize: Qt.size(kterminal.totalWidth * scaleTexture, kterminal.totalHeight * scaleTexture)
@@ -305,6 +346,7 @@ Item{
         BurnInEffect {
             id: burnInEffect
             terminalProfile: terminalContainer.terminalProfile
+            renderingActive: terminalContainer.renderingActive
         }
     }
 }

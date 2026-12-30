@@ -124,6 +124,8 @@ ColumnLayout {
                                 throw "This profile is not supported on this version of CRT."
 
                             delete profileObject.name
+                            // Import appearance, never a remote clipboard grant.
+                            delete profileObject.clipboardPolicy
 
                             appSettings.appendCustomProfile(name,
                                                             JSON.stringify(
@@ -168,6 +170,7 @@ ColumnLayout {
                                         profileObject.obj_string)
                             profileSettings["name"] = profileObject.text
                             profileSettings["version"] = appSettings.profileVersion
+                            delete profileSettings.clipboardPolicy
 
                             var result = fileIO.write(url, JSON.stringify(
                                                           profileSettings,

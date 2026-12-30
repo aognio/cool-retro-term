@@ -12,7 +12,9 @@ It uses the QML port of qtermwidget (Konsole): https://github.com/Swordfish90/qm
 
 This terminal emulator works under Linux and macOS and requires Qt6.
 
-Settings such as colors, fonts, and effects can be accessed via context menu.
+Settings such as colors, fonts, and effects can be accessed via context menu. Profile changes apply to the current tab, not to other open sessions.
+
+This fork adds [local selection and clipboard support for SSH](docs/remote-terminal.md), including session-scoped OSC 52 permissions and reduced visual work in background tabs.
 
 ## Screenshots
 ![Image](<https://i.imgur.com/TNumkDn.png>)
@@ -27,4 +29,11 @@ Alternatively, most distributions such as Ubuntu, Fedora or Arch already package
 
 ## Building
 
-Check out the wiki and follow the instructions on how to build it on [Linux](https://github.com/Swordfish90/cool-retro-term/wiki/Build-Instructions-(Linux)) and [macOS](https://github.com/Swordfish90/cool-retro-term/wiki/Build-Instructions-(macOS)).
+Initialize the pinned dependencies and apply this fork’s terminal patch before running `qmake`:
+
+```sh
+git submodule update --init --recursive
+bash scripts/apply-qmltermwidget-patches.sh
+```
+
+The package scripts apply the patch automatically. Follow the [build and verification steps](docs/remote-terminal.md#build-and-verify-the-fork), or consult the upstream instructions for [Linux](https://github.com/Swordfish90/cool-retro-term/wiki/Build-Instructions-(Linux)) and [macOS](https://github.com/Swordfish90/cool-retro-term/wiki/Build-Instructions-(macOS)).

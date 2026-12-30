@@ -71,7 +71,14 @@ ApplicationWindow {
             SettingsGeneralTab { terminalProfile: settings_window.terminalProfile }
             SettingsTerminalTab { terminalProfile: settings_window.terminalProfile }
             SettingsEffectsTab { terminalProfile: settings_window.terminalProfile }
-            SettingsAdvancedTab { terminalProfile: settings_window.terminalProfile }
+            ScrollView {
+                id: advancedScroll
+                contentWidth: availableWidth
+                SettingsAdvancedTab {
+                    width: advancedScroll.availableWidth
+                    terminalProfile: settings_window.terminalProfile
+                }
+            }
         }
     }
 }

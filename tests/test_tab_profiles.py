@@ -50,6 +50,7 @@ Item {
     property bool forceLocalSelection
     property bool localScrollbackOnly
     property bool copyOnSelect
+    property bool visualUpdatesEnabled
     function cancelMouseGesture() {}
     property int lineSpacing
     property bool antialiasText
@@ -64,6 +65,11 @@ Item {
 QtObject {
     property string title
     property string initialWorkingDirectory
+    property int clipboardPolicy
+    property int osc52MaxBytes
+    property bool clipboardWritePending: false
+    signal clipboardConsentRequested(bool primarySelection, int byteCount)
+    function resolveClipboardWrite(allow, rememberForSession) {}
     signal finished()
     function setArgs(args) {}
     function startShellProgram() {}
@@ -138,10 +144,14 @@ Item { property Item terminal }''',
         const shader = a.children[0].children.find(item => item.currentIndex === a.currentIndex).children
             .find(item => item.terminalProfile === a2)
         assert(shader && shader.backgroundColor.toString() === '#002b36', 'active renderer uses the tab profile')
+        assert(shader.renderingActive && shader.localSelectionMode, 'active tab renders and defaults to local selection')
+        shader.localSelectionMode = false
         assert(JSON.stringify(b1.snapshot()) === initial, 'another window did not change')
         a.currentIndex = 0
         const a1 = a.currentProfile
         assert(w1.settingsWindow.terminalProfile === a1, 'settings follow a tab switch')
+        assert(!shader.renderingActive && !shader.localSelectionMode && a.currentTerminal.localSelectionMode,
+               'inactive rendering stalls without changing either tab interaction mode')
         w2.showSettings()
         assert(w2.settingsWindow.terminalProfile === b1 && w1.settingsWindow.terminalProfile === a1, 'settings are bound to the originating window')
         assert(JSON.stringify(a1.snapshot()) === initial, 'another tab did not change')

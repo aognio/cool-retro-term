@@ -106,6 +106,34 @@ ColumnLayout {
     }
 
     GroupBox {
+        title: qsTr("Remote Clipboard (OSC 52)")
+        Layout.fillWidth: true
+        padding: appSettings.defaultMargin
+
+        GridLayout {
+            anchors.fill: parent
+            columns: 2
+            Label { text: qsTr("Current tab") }
+            ComboBox {
+                Layout.fillWidth: true
+                model: [qsTr("Deny"), qsTr("Ask"), qsTr("Allow Writes Only")]
+                currentIndex: terminalProfile.clipboardPolicy
+                onActivated: terminalProfile.clipboardPolicy = currentIndex
+                Accessible.name: qsTr("Remote clipboard policy for the current tab")
+            }
+            Label { text: qsTr("Maximum write size (KiB)") }
+            SpinBox {
+                from: 1
+                to: 16384
+                editable: true
+                value: appSettings.osc52MaxKiB
+                onValueModified: appSettings.osc52MaxKiB = value
+                Accessible.name: qsTr("Maximum remote clipboard write size in KiB")
+            }
+        }
+    }
+
+    GroupBox {
         title: qsTr("Performance")
         Layout.fillWidth: true
         Layout.fillHeight: true

@@ -24,6 +24,7 @@ import "utils.js" as Utils
 Loader {
     id: burnInEffect
     required property TerminalProfile terminalProfile
+    property bool renderingActive: true
 
     property ShaderEffectSource effectSource: item ? item.source : null
     property bool resizing: false
@@ -36,11 +37,14 @@ Loader {
     property real _minBurnInFadeTime: appSettings.minBurnInFadeTime
     property real _maxBurnInFadeTime: appSettings.maxBurnInFadeTime
 
-    active: burnIn !== 0
+    active: renderingActive && burnIn !== 0
+    onLoaded: restartBlurSource()
 
     anchors.fill: parent
 
     function completelyUpdate() {
+        if (!item)
+            return
         let newTime = timeManager.time
         if (newTime > lastUpdate) {
             prevLastUpdate = lastUpdate

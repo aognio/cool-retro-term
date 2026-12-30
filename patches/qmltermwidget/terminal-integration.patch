@@ -1,0 +1,948 @@
+diff --git a/lib/TerminalDisplay.cpp b/lib/TerminalDisplay.cpp
+index d6c1edfa25490f0abf790708df8e347efbfecb54..1f06e6a77758cfe96782ee0345eef54a59a5d0ab 100644
+--- a/lib/TerminalDisplay.cpp
++++ b/lib/TerminalDisplay.cpp
+@@ -52,6 +52,7 @@
+ #include <QQuickWindow>
+ #include <QUrl>
+ #include <QDrag>
++#include <QVarLengthArray>
+ 
+ // KDE
+ //#include <kshell.h>
+@@ -385,7 +386,7 @@ TerminalDisplay::TerminalDisplay(QQuickItem *parent)
+ ,_terminalSizeHint(false)
+ ,_terminalSizeStartup(true)
+ ,_bidiEnabled(true)
+-,_mouseMarks(false)
++,_applicationMouseRequested(false)
+ ,_disabledBracketedPasteMode(false)
+ ,_actSel(0)
+ ,_wordSelectionMode(false)
+@@ -1139,7 +1140,7 @@ QRegion TerminalDisplay::hotSpotRegion() const
+ 
+ void TerminalDisplay::processFilters()
+ {
+-    if (!_screenWindow)
++    if (!_visualUpdatesEnabled || !_screenWindow)
+         return;
+ 
+     QRegion preUpdateHotSpots = hotSpotRegion();
+@@ -1160,9 +1161,26 @@ void TerminalDisplay::processFilters()
+     update( preUpdateHotSpots | postUpdateHotSpots );
+ }
+ 
++void TerminalDisplay::setVisualUpdatesEnabled(bool enabled)
++{
++    if (_visualUpdatesEnabled == enabled)
++        return;
++    _visualUpdatesEnabled = enabled;
++    if (!enabled) {
++        _blinkTimer->stop();
++        _blinking = false;
++        return;
++    }
++    // The PTY, emulation, ScreenWindow and scrollback continued to advance.
++    updateLineProperties();
++    updateImage();
++    processFilters();
++    update();
++}
++
+ void TerminalDisplay::updateImage()
+ {
+-  if ( !_screenWindow )
++  if (!_visualUpdatesEnabled || !_screenWindow)
+       return;
+ 
+   // TODO QMLTermWidget at the moment I'm disabling this.
+@@ -1205,9 +1223,9 @@ void TerminalDisplay::updateImage()
+   const int linesToUpdate = qMin(this->_lines, qMax(0,lines  ));
+   const int columnsToUpdate = qMin(this->_columns,qMax(0,columns));
+ 
+-  wchar_t *disstrU = new wchar_t[columnsToUpdate];
+-  char *dirtyMask = new char[columnsToUpdate+2];
++  QVarLengthArray<char, 512> dirtyMask(columnsToUpdate + 2);
+   QRegion dirtyRegion;
++  const QFontMetrics fm(font());
+ 
+   for (y = 0; y < linesToUpdate; ++y)
+   {
+@@ -1219,7 +1237,7 @@ void TerminalDisplay::updateImage()
+     // The dirty mask indicates which characters need repainting. We also
+     // mark surrounding neighbours dirty, in case the character exceeds
+     // its cell boundaries
+-    memset(dirtyMask, 0, columnsToUpdate+2);
++    memset(dirtyMask.data(), 0, dirtyMask.size());
+ 
+     for( x = 0 ; x < columnsToUpdate ; ++x)
+     {
+@@ -1229,7 +1247,6 @@ void TerminalDisplay::updateImage()
+         }
+     }
+ 
+-    QFontMetrics fm(font());
+     if (!_resizing) // not while _resizing, we're expecting a paintEvent
+     for (x = 0; x < columnsToUpdate; ++x)
+     {
+@@ -1245,8 +1262,6 @@ void TerminalDisplay::updateImage()
+         wchar_t c = newLine[x+0].character;
+         if ( !c )
+             continue;
+-        int p = 0;
+-        disstrU[p++] = c; //fontMap(c);
+         bool lineDraw = isLineChar(newLine[x+0]);
+         bool doubleWidth = (x+1 == columnsToUpdate) ? false : (newLine[x+1].character == 0);
+         int charWidth = fm.horizontalAdvance(QChar(c));
+@@ -1279,21 +1294,9 @@ void TerminalDisplay::updateImage()
+             {
+                 break;
+             }
+-
+-          disstrU[p++] = c; //fontMap(c);
+         }
+ 
+-        std::wstring unistr(disstrU, p);
+-
+-        bool saveFixedFont = _fixedFont;
+-        if (lineDraw)
+-           _fixedFont = false;
+-        if (doubleWidth)
+-           _fixedFont = false;
+-
+         updateLine = true;
+-
+-        _fixedFont = saveFixedFont;
+         x += len - 1;
+       }
+ 
+@@ -1355,8 +1358,6 @@ void TerminalDisplay::updateImage()
+ 
+   if ( _hasBlinker && !_blinkTimer->isActive()) _blinkTimer->start( TEXT_BLINK_DELAY );
+   if (!_hasBlinker && _blinkTimer->isActive()) { _blinkTimer->stop(); _blinking = false; }
+-  delete[] dirtyMask;
+-  delete[] disstrU;
+ 
+ }
+ 
+@@ -1405,6 +1406,7 @@ void TerminalDisplay::setBlinkingTextEnabled(bool blink)
+ 
+ void TerminalDisplay::focusOutEvent(QFocusEvent*)
+ {
++    cancelMouseGesture();
+     // trigger a repaint of the cursor so that it is both visible (in case
+     // it was hidden during blinking)
+     // and drawn in a focused out state
+@@ -2231,17 +2233,75 @@ void TerminalDisplay::setScrollBarPosition(QTermWidget::ScrollBarPosition positi
+   update();
+ }
+ 
++static int mouseButtonCode(Qt::MouseButton button)
++{
++    switch (button) {
++    case Qt::LeftButton: return 0;
++    case Qt::MiddleButton: return 1;
++    case Qt::RightButton: return 2;
++    default: return 3;
++    }
++}
++
++bool TerminalDisplay::shouldForwardMouse(int modifiers) const
++{
++    if (_remoteMouseButtons)
++        return true;
++    if (_localMouseButtons)
++        return false;
++    return _applicationMouseRequested && !_forceLocalSelection && !(modifiers & Qt::ShiftModifier);
++}
++
++void TerminalDisplay::reportMouse(int button, const QPointF &position, int eventType)
++{
++    int line, column;
++    getCharacterPosition(position, line, column);
++    _lastMouseCell = QPoint(column + 1, line + 1 + _scrollBar->value() - _scrollBar->maximum());
++    emit mouseSignal(button, _lastMouseCell.x(), _lastMouseCell.y(), eventType);
++}
++
++bool TerminalDisplay::beginMouseGesture(const QMouseEvent *event)
++{
++    const auto button = event->button();
++    if (mouseButtonCode(button) == 3)
++        return false;
++    if (shouldForwardMouse(event->modifiers())) {
++        if (!_remoteMouseButtons.testFlag(button)) {
++            _remoteMouseButtons |= button;
++            reportMouse(mouseButtonCode(button), event->position(), 0);
++        }
++        _possibleTripleClick = false;
++        return false;
++    }
++    _localMouseButtons |= button;
++    return true;
++}
++
++void TerminalDisplay::cancelMouseGesture()
++{
++    const auto remoteButtons = _remoteMouseButtons;
++    _remoteMouseButtons = {};
++    _localMouseButtons = {};
++    for (auto button : {Qt::LeftButton, Qt::MiddleButton, Qt::RightButton}) {
++        if (remoteButtons.testFlag(button))
++            emit mouseSignal(mouseButtonCode(button), _lastMouseCell.x(), _lastMouseCell.y(), 2);
++    }
++    _possibleTripleClick = false;
++    _actSel = 0;
++    dragInfo.state = diNone;
++    emit isBusySelecting(false);
++}
++
+ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+ {
+-  if ( _possibleTripleClick && (ev->button()==Qt::LeftButton) ) {
++  if (!_screenWindow || !contentsRect().contains(ev->pos()) || !beginMouseGesture(ev))
++    return;
++
++  if (_possibleTripleClick && ev->button() == Qt::LeftButton) {
+     mouseTripleClickEvent(ev);
+     return;
+   }
+ 
+-  if ( !contentsRect().contains(ev->pos()) ) return;
+-
+-  if ( !_screenWindow ) return;
+-
+   int charLine;
+   int charColumn;
+   getCharacterPosition(ev->pos(),charLine,charColumn);
+@@ -2274,20 +2334,10 @@ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+       _preserveLineBreaks = !( ( ev->modifiers() & Qt::ControlModifier ) && !(ev->modifiers() & Qt::AltModifier) );
+       _columnSelectionMode = (ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier);
+ 
+-      if (_mouseMarks || (ev->modifiers() & Qt::ShiftModifier))
+-      {
+-         _screenWindow->clearSelection();
+-
+-        //emit clearSelectionSignal();
+-        pos.ry() += _scrollBar->value();
+-        _iPntSel = _pntSel = pos;
+-        _actSel = 1; // left mouse button pressed but nothing selected yet.
+-
+-      }
+-      else
+-      {
+-        emit mouseSignal( 0, charColumn + 1, charLine + 1 +_scrollBar->value() -_scrollBar->maximum() , 0);
+-      }
++      _screenWindow->clearSelection();
++      pos.ry() += _scrollBar->value();
++      _iPntSel = _pntSel = pos;
++      _actSel = 1; // left mouse button pressed but nothing selected yet.
+ 
+       Filter::HotSpot *spot = _filterChain->hotSpotAt(charLine, charColumn);
+       if (spot && spot->type() == Filter::HotSpot::Link)
+@@ -2296,17 +2346,11 @@ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+   }
+   else if ( ev->button() == Qt::MiddleButton )
+   {
+-    if ( _mouseMarks || (ev->modifiers() & Qt::ShiftModifier) )
+-      emitSelection(true,ev->modifiers() & Qt::ControlModifier);
+-    else
+-      emit mouseSignal( 1, charColumn +1, charLine +1 +_scrollBar->value() -_scrollBar->maximum() , 0);
++    emitSelection(true, ev->modifiers() & Qt::ControlModifier);
+   }
+-  else if ( ev->button() == Qt::RightButton )
++  else if (ev->button() == Qt::RightButton)
+   {
+-    if (_mouseMarks || (ev->modifiers() & Qt::ShiftModifier))
+-        emit configureRequest(ev->pos());
+-    else
+-        emit mouseSignal( 2, charColumn +1, charLine +1 +_scrollBar->value() -_scrollBar->maximum() , 0);
++    emit configureRequest(ev->pos());
+   }
+ }
+ 
+@@ -2420,30 +2464,18 @@ void TerminalDisplay::mouseMoveEvent(QMouseEvent* ev)
+         _mouseOverHotspotArea = QRegion();
+   }
+ 
+-  // for auto-hiding the cursor, we need mouseTracking
+-  if (ev->buttons() == Qt::NoButton ) return;
+-
+-  // if the terminal is interested in mouse movements
+-  // then emit a mouse movement signal, unless the shift
+-  // key is being held down, which overrides this.
+-  if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-  {
+-    int button = 3;
+-    if (ev->buttons() & Qt::LeftButton)
+-        button = 0;
+-    if (ev->buttons() & Qt::MiddleButton)
+-        button = 1;
+-    if (ev->buttons() & Qt::RightButton)
+-        button = 2;
+-
+-
+-        emit mouseSignal( button,
+-                        charColumn + 1,
+-                        charLine + 1 +_scrollBar->value() -_scrollBar->maximum(),
+-             1 );
+-
++  if (shouldForwardMouse(ev->modifiers())) {
++    const auto held = ev->buttons() & _remoteMouseButtons;
++    if (held || (!ev->buttons() && !_remoteMouseButtons)) {
++        const auto button = held.testFlag(Qt::LeftButton) ? Qt::LeftButton
++                          : held.testFlag(Qt::MiddleButton) ? Qt::MiddleButton
++                          : held.testFlag(Qt::RightButton) ? Qt::RightButton : Qt::NoButton;
++        reportMouse(mouseButtonCode(button), ev->position(), 1);
++    }
+     return;
+   }
++  if (!(ev->buttons() & _localMouseButtons & Qt::LeftButton))
++    return;
+ 
+   if (dragInfo.state == diPending)
+   {
+@@ -2688,53 +2720,29 @@ void TerminalDisplay::extendSelection( const QPoint& position )
+ 
+ void TerminalDisplay::mouseReleaseEvent(QMouseEvent* ev)
+ {
+-    if ( !_screenWindow )
++    const auto button = ev->button();
++    if (_remoteMouseButtons.testFlag(button)) {
++        _remoteMouseButtons &= ~Qt::MouseButtons(button);
++        if (_screenWindow)
++            reportMouse(mouseButtonCode(button), ev->position(), 2);
+         return;
+-
+-    int charLine;
+-    int charColumn;
+-    getCharacterPosition(ev->pos(),charLine,charColumn);
+-
+-  if ( ev->button() == Qt::LeftButton)
+-  {
+-    emit isBusySelecting(false);
+-    if(dragInfo.state == diPending)
+-    {
+-      // We had a drag event pending but never confirmed.  Kill selection
+-       _screenWindow->clearSelection();
+-      //emit clearSelectionSignal();
+     }
+-    else
+-    {
+-      if ( _actSel > 1 )
+-      {
+-          setSelection(  _screenWindow->selectedText(_preserveLineBreaks)  );
+-      }
+-
+-      _actSel = 0;
+-
+-      //FIXME: emits a release event even if the mouse is
+-      //       outside the range. The procedure used in `mouseMoveEvent'
+-      //       applies here, too.
++    if (!_localMouseButtons.testFlag(button))
++        return;
++    _localMouseButtons &= ~Qt::MouseButtons(button);
++    if (button != Qt::LeftButton || !_screenWindow)
++        return;
+ 
+-      if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-        emit mouseSignal( 0,
+-                        charColumn + 1,
+-                        charLine + 1 +_scrollBar->value() -_scrollBar->maximum() , 2);
+-    }
++    emit isBusySelecting(false);
++    if (dragInfo.state == diPending) {
++        _screenWindow->clearSelection();
++    } else if (_actSel > 1) {
++        setSelection(_screenWindow->selectedText(_preserveLineBreaks));
++        if (_copyOnSelect)
++            copyClipboard();
++    }
++    _actSel = 0;
+     dragInfo.state = diNone;
+-  }
+-
+-
+-  if ( !_mouseMarks &&
+-       ((ev->button() == Qt::RightButton && !(ev->modifiers() & Qt::ShiftModifier))
+-                        || ev->button() == Qt::MiddleButton) )
+-  {
+-    emit mouseSignal( ev->button() == Qt::MiddleButton ? 1 : 2,
+-                      charColumn + 1,
+-                      charLine + 1 +_scrollBar->value() -_scrollBar->maximum() ,
+-                      2);
+-  }
+ }
+ 
+ void TerminalDisplay::getCharacterPosition(const QPointF& widgetPoint,int& line,int& column) const
+@@ -2777,7 +2785,7 @@ void TerminalDisplay::updateFilters()
+ 
+ void TerminalDisplay::updateLineProperties()
+ {
+-    if ( !_screenWindow )
++    if (!_visualUpdatesEnabled || !_screenWindow)
+         return;
+ 
+     _lineProperties = _screenWindow->getLineProperties();
+@@ -2785,8 +2793,9 @@ void TerminalDisplay::updateLineProperties()
+ 
+ void TerminalDisplay::mouseDoubleClickEvent(QMouseEvent* ev)
+ {
+-  if ( ev->button() != Qt::LeftButton) return;
+-  if ( !_screenWindow ) return;
++  if (ev->button() != Qt::LeftButton || !_screenWindow ||
++      !contentsRect().contains(ev->pos()) || !beginMouseGesture(ev))
++      return;
+ 
+   int charLine = 0;
+   int charColumn = 0;
+@@ -2795,18 +2804,6 @@ void TerminalDisplay::mouseDoubleClickEvent(QMouseEvent* ev)
+ 
+   QPoint pos(charColumn,charLine);
+ 
+-  // pass on double click as two clicks.
+-  if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-  {
+-    // Send just _ONE_ click event, since the first click of the double click
+-    // was already sent by the click handler
+-    emit mouseSignal( 0,
+-                      pos.x()+1,
+-                      pos.y()+1 +_scrollBar->value() -_scrollBar->maximum(),
+-                      0 ); // left button
+-    return;
+-  }
+-
+   _screenWindow->clearSelection();
+   QPoint bgnSel = pos;
+   QPoint endSel = pos;
+@@ -2881,47 +2878,10 @@ void TerminalDisplay::wheelEvent( QWheelEvent* ev )
+   if (ev->angleDelta().y() == 0)
+     return;
+ 
+-  // if the terminal program is not interested mouse events
+-  // then send the event to the scrollbar if the slider has room to move
+-  // or otherwise send simulated up / down key presses to the terminal program
+-  // for the benefit of programs such as 'less'
+-  if ( _mouseMarks )
+-  {
+-    bool canScroll = _scrollBar->maximum() > 0;
+-      if (canScroll)
+-        _scrollBar->handleEvent(ev);
+-    else
+-    {
+-        // assume that each Up / Down key event will cause the terminal application
+-        // to scroll by one line.
+-        //
+-        // to get a reasonable scrolling speed, scroll by one line for every 5 degrees
+-        // of mouse wheel rotation.  Mouse wheels typically move in steps of 15 degrees,
+-        // giving a scroll of 3 lines
+-        int key = ev->angleDelta().y() > 0 ? Qt::Key_Up : Qt::Key_Down;
+-
+-        // QWheelEvent::angleDelta().y() gives rotation in eighths of a degree
+-        int wheelDegrees = ev->angleDelta().y() / 8;
+-        int linesToScroll = abs(wheelDegrees) / 5;
+-
+-        QKeyEvent keyScrollEvent(QEvent::KeyPress,key,Qt::NoModifier);
+-
+-        for (int i=0;i<linesToScroll;i++)
+-            emit keyPressedSignal(&keyScrollEvent, false);
+-    }
+-  }
+-  else
+-  {
+-    // terminal program wants notification of mouse activity
+-
+-    int charLine;
+-    int charColumn;
+-    getCharacterPosition( ev->position() , charLine , charColumn );
+-
+-    emit mouseSignal( ev->angleDelta().y() > 0 ? 4 : 5,
+-                      charColumn + 1,
+-                      charLine + 1 +_scrollBar->value() -_scrollBar->maximum() ,
+-                      0);
++  if (_applicationMouseRequested && !_localScrollbackOnly && !(ev->modifiers() & Qt::ShiftModifier)) {
++    reportMouse(ev->angleDelta().y() > 0 ? 4 : 5, ev->position(), 0);
++  } else if (_scrollBar->maximum() > 0) {
++    _scrollBar->handleEvent(ev);
+   }
+ }
+ 
+@@ -3039,17 +2999,28 @@ void TerminalDisplay::setWordCharacters(const QString& wc)
+     _wordCharacters = wc;
+ }
+ 
+-void TerminalDisplay::setUsesMouse(bool on)
++void TerminalDisplay::setUsesMouse(bool localMarks)
+ {
+-    if (_mouseMarks != on) {
+-        _mouseMarks = on;
+-        setCursor( _mouseMarks ? Qt::IBeamCursor : Qt::ArrowCursor );
+-        emit usesMouseChanged();
+-    }
++    if (_applicationMouseRequested == !localMarks)
++        return;
++    _applicationMouseRequested = !localMarks;
++    setCursor(usesMouse() ? Qt::IBeamCursor : Qt::ArrowCursor);
++    emit usesMouseChanged();
+ }
++
+ bool TerminalDisplay::usesMouse() const
+ {
+-    return _mouseMarks;
++    return _forceLocalSelection || !_applicationMouseRequested;
++}
++
++void TerminalDisplay::setForceLocalSelection(bool enabled)
++{
++    if (_forceLocalSelection == enabled)
++        return;
++    _forceLocalSelection = enabled;
++    setCursor(usesMouse() ? Qt::IBeamCursor : Qt::ArrowCursor);
++    emit forceLocalSelectionChanged();
++    emit usesMouseChanged();
+ }
+ 
+ void TerminalDisplay::setBracketedPasteMode(bool on)
+@@ -3224,6 +3195,25 @@ int TerminalDisplay::motionAfterPasting()
+ 
+ void TerminalDisplay::keyPressEvent( QKeyEvent* event )
+ {
++#ifdef Q_OS_MAC
++    const Qt::KeyboardModifiers clipboardModifiers = QCoreApplication::testAttribute(Qt::AA_MacDontSwapCtrlAndMeta)
++        ? Qt::MetaModifier : Qt::ControlModifier;
++#else
++    const Qt::KeyboardModifiers clipboardModifiers = Qt::ControlModifier | Qt::ShiftModifier;
++#endif
++    if (event->modifiers() == clipboardModifiers) {
++        if (event->key() == Qt::Key_C) {
++            copyClipboard();
++            event->accept();
++            return;
++        }
++        if (event->key() == Qt::Key_V) {
++            pasteClipboard();
++            event->accept();
++            return;
++        }
++    }
++
+     _actSel=0; // Key stroke implies a screen update, so TerminalDisplay won't
+               // know where the current selection is.
+ 
+diff --git a/lib/TerminalDisplay.h b/lib/TerminalDisplay.h
+index 6f10aef81b6d48c460b12a2602d53948f68cde54..058779d2f10d75ff60bc6bac7dd719e97293e42f 100644
+--- a/lib/TerminalDisplay.h
++++ b/lib/TerminalDisplay.h
+@@ -99,6 +99,10 @@ class KONSOLEPRIVATE_EXPORT TerminalDisplay : public QQuickPaintedItem
+    Q_PROPERTY(QSize terminalSize        READ getTerminalSize                      NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int lineSpacing           READ lineSpacing     WRITE setLineSpacing NOTIFY lineSpacingChanged      )
+    Q_PROPERTY(bool terminalUsesMouse    READ getUsesMouse                         NOTIFY usesMouseChanged        )
++   Q_PROPERTY(bool forceLocalSelection READ forceLocalSelection WRITE setForceLocalSelection NOTIFY forceLocalSelectionChanged)
++   Q_PROPERTY(bool localScrollbackOnly MEMBER _localScrollbackOnly)
++   Q_PROPERTY(bool copyOnSelect MEMBER _copyOnSelect)
++   Q_PROPERTY(bool visualUpdatesEnabled READ visualUpdatesEnabled WRITE setVisualUpdatesEnabled)
+    Q_PROPERTY(int lines                 READ lines                                NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int columns               READ columns                              NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int scrollbarCurrentValue READ getScrollbarValue                    NOTIFY scrollbarParamsChanged  )
+@@ -616,6 +620,12 @@ public slots:
+     void simulateMousePress(int x, int y, int button, int buttons, int modifiers);
+     void simulateMouseRelease(int x, int y, int button, int buttons, int modifiers);
+     void simulateMouseDoubleClick(int x, int y, int button, int buttons, int modifiers);
++    Q_INVOKABLE bool shouldForwardMouse(int modifiers) const;
++    Q_INVOKABLE void cancelMouseGesture();
++    bool forceLocalSelection() const { return _forceLocalSelection; }
++    void setForceLocalSelection(bool enabled);
++    bool visualUpdatesEnabled() const { return _visualUpdatesEnabled; }
++    void setVisualUpdatesEnabled(bool enabled);
+ 
+ signals:
+ 
+@@ -664,6 +674,7 @@ signals:
+ 
+     void notifyBell(const QString& bell);
+     void usesMouseChanged();
++    void forceLocalSelectionChanged();
+ 
+     // QMLTermWidget
+     void sessionChanged();
+@@ -884,7 +895,16 @@ private:
+     bool _terminalSizeHint;
+     bool _terminalSizeStartup;
+     bool _bidiEnabled;
+-    bool _mouseMarks;
++    bool _applicationMouseRequested;
++    bool _forceLocalSelection = false;
++    bool _localScrollbackOnly = false;
++    bool _copyOnSelect = false;
++    bool _visualUpdatesEnabled = true;
++    Qt::MouseButtons _remoteMouseButtons;
++    Qt::MouseButtons _localMouseButtons;
++    QPoint _lastMouseCell;
++    bool beginMouseGesture(const QMouseEvent *event);
++    void reportMouse(int button, const QPointF &position, int eventType);
+     bool _bracketedPasteMode;
+     bool _disabledBracketedPasteMode;
+ 
+diff --git a/lib/Vt102Emulation.cpp b/lib/Vt102Emulation.cpp
+index be82181e2c63b6b672b8c754a4a2280ce2d207fb..02deedab6819a340e3bd25b99a5920e80bdbe654 100644
+--- a/lib/Vt102Emulation.cpp
++++ b/lib/Vt102Emulation.cpp
+@@ -171,6 +171,9 @@ void Vt102Emulation::resetTokenizer()
+   argv[0] = 0;
+   argv[1] = 0;
+   prevCC = 0;
++  _osc52State = Osc52State::Idle;
++  _osc52Escape = false;
++  _osc52Payload.clear();
+ }
+ 
+ void Vt102Emulation::addDigit(int digit)
+@@ -266,6 +269,18 @@ void Vt102Emulation::initTokenizer()
+ // process an incoming unicode character
+ void Vt102Emulation::receiveChar(wchar_t cc)
+ {
++  if (_osc52State != Osc52State::Idle) {
++    receiveOsc52(cc);
++    return;
++  }
++
++  // Handle the C1 forms when delivered by the configured text decoder.
++  if (getMode(MODE_Ansi) && tokenBufferPos == 0 && cc == 0x9d) {
++    receiveChar(ESC);
++    receiveChar(']');
++    return;
++  }
++
+   if (cc == DEL)
+     return; //VT100: ignore.
+ 
+@@ -301,7 +316,12 @@ void Vt102Emulation::receiveChar(wchar_t cc)
+     if (lec(1,0,ESC)) { return; }
+     if (lec(1,0,ESC+128)) { s[0] = ESC; receiveChar('['); return; }
+     if (les(2,1,GRP)) { return; }
+-    if (Xte         ) { processWindowAttributeChange(); resetTokenizer(); return; }
++    if (Xpe && p == 5 && s[2] == '5' && s[3] == '2' && cc == ';') {
++      resetTokenizer();
++      _osc52State = _osc52Enabled ? Osc52State::Target : Osc52State::Discard;
++      return;
++    }
++    if (Xte || (Xpe && cc == 0x9c)) { processWindowAttributeChange(); resetTokenizer(); return; }
+     if (Xpe         ) { prevCC = cc; return; }
+     if (lec(3,2,'?')) { return; }
+     if (lec(3,2,'>')) { return; }
+@@ -381,6 +401,87 @@ void Vt102Emulation::receiveChar(wchar_t cc)
+     return;
+   }
+ }
++void Vt102Emulation::setOsc52Enabled(bool enabled)
++{
++    _osc52Enabled = enabled;
++    if (!enabled && _osc52State != Osc52State::Idle) {
++        _osc52State = Osc52State::Discard;
++        _osc52Payload.clear();
++    }
++}
++
++void Vt102Emulation::setOsc52MaxBytes(int bytes)
++{
++    _osc52MaxBytes = qBound(1, bytes, 16 * 1024 * 1024);
++}
++
++void Vt102Emulation::receiveOsc52(wchar_t ch)
++{
++    if (_osc52Escape && ch == '\\') {
++        finishOsc52();
++        return;
++    }
++    if (_osc52Escape)
++        _osc52State = Osc52State::Discard;
++    _osc52Escape = ch == ESC;
++    if (ch == 7 || ch == 0x9c) {
++        finishOsc52();
++        return;
++    }
++    if (_osc52Escape)
++        return;
++
++    switch (_osc52State) {
++    case Osc52State::Target:
++        if (ch == 'c' || ch == 'p') {
++            _osc52Primary = ch == 'p';
++            _osc52State = Osc52State::TargetEnd;
++            return;
++        }
++        break;
++    case Osc52State::TargetEnd:
++        if (ch == ';') {
++            _osc52State = Osc52State::Payload;
++            return;
++        }
++        break;
++    case Osc52State::Payload: {
++        const int encodedLimit = 4 * ((_osc52MaxBytes + 2) / 3);
++        const bool base64 = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
++            || (ch >= '0' && ch <= '9') || ch == '+' || ch == '/' || ch == '=';
++        // A read request ('?') and all other non-Base64 content are discarded.
++        if (base64 && _osc52Payload.size() < encodedLimit) {
++            _osc52Payload.append(static_cast<char>(ch));
++            return;
++        }
++        break;
++    }
++    case Osc52State::Discard:
++    case Osc52State::Idle:
++        return;
++    }
++    _osc52State = Osc52State::Discard;
++    _osc52Payload.clear();
++}
++
++void Vt102Emulation::finishOsc52()
++{
++    const bool accept = _osc52State == Osc52State::Payload && _osc52Enabled;
++    const bool primary = _osc52Primary;
++    const auto payload = std::move(_osc52Payload);
++    resetTokenizer();
++    if (!accept)
++        return;
++
++    const auto decoded = QByteArray::fromBase64Encoding(payload, QByteArray::AbortOnBase64DecodingErrors);
++    if (!decoded || decoded.decoded.size() > _osc52MaxBytes || decoded.decoded.toBase64() != payload)
++        return;
++    QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
++    const QString text = utf8(decoded.decoded);
++    if (!utf8.hasError())
++        emit osc52WriteRequested(primary, text, decoded.decoded.size());
++}
++
+ void Vt102Emulation::processWindowAttributeChange()
+ {
+   // Describes the window or terminal session attribute to change
+@@ -926,8 +1027,11 @@ void Vt102Emulation::reportAnswerBack()
+ 
+ void Vt102Emulation::sendMouseEvent( int cb, int cx, int cy , int eventType )
+ {
+-    if (cx < 1 || cy < 1)
+-      return;
++    const bool tracksMotion = getMode(MODE_Mouse1002) || getMode(MODE_Mouse1003);
++    if (cx < 1 || cy < 1 || (!getMode(MODE_Mouse1000) && !tracksMotion))
++        return;
++    if (eventType == 1 && (!tracksMotion || (cb == 3 && !getMode(MODE_Mouse1003))))
++        return;
+ 
+     // With the exception of the 1006 mode, button release is encoded in cb.
+     // Note that if multiple extensions are enabled, the 1006 is used, so it's okay to check for only that.
+@@ -940,7 +1044,7 @@ void Vt102Emulation::sendMouseEvent( int cb, int cx, int cy , int eventType )
+       cb += 0x3c;
+ 
+     //Mouse motion handling
+-    if ((getMode(MODE_Mouse1002) || getMode(MODE_Mouse1003)) && eventType == 1)
++    if (eventType == 1)
+       cb += 0x20; //add 32 to signify motion event
+ 
+     char command[40];
+@@ -1033,7 +1137,10 @@ QKeyEvent * Vt102Emulation::remapKeyModifiersForMac(QKeyEvent *event) {
+ void Vt102Emulation::sendKeyEvent(QKeyEvent* origEvent, bool fromPaste)
+ {
+ #if defined(Q_OS_MAC)
+-    QScopedPointer<QKeyEvent> event(remapKeyModifiersForMac(origEvent));
++    QScopedPointer<QKeyEvent> remapped;
++    if (!QCoreApplication::testAttribute(Qt::AA_MacDontSwapCtrlAndMeta))
++        remapped.reset(remapKeyModifiersForMac(origEvent));
++    QKeyEvent *event = remapped ? remapped.data() : origEvent;
+ #else
+     QKeyEvent *event = origEvent;
+ #endif
+@@ -1337,7 +1444,7 @@ void Vt102Emulation::resetMode(int m)
+     case MODE_Mouse1001 :
+     case MODE_Mouse1002 :
+     case MODE_Mouse1003 :
+-        emit programUsesMouseChanged(true);
++        emit programUsesMouseChanged(!getMode(MODE_Mouse1000) && !getMode(MODE_Mouse1002) && !getMode(MODE_Mouse1003));
+     break;
+ 
+     case MODE_BracketedPaste:
+diff --git a/lib/Vt102Emulation.h b/lib/Vt102Emulation.h
+index 3d0f9cbce4653a534e7035d361f794468d3366ff..eeb31ad29e7495375835c5228c5efc791bc45f96 100644
+--- a/lib/Vt102Emulation.h
++++ b/lib/Vt102Emulation.h
+@@ -89,6 +89,11 @@ public:
+   void clearEntireScreen() override;
+   void reset() override;
+   char eraseChar() const override;
++  void setOsc52Enabled(bool enabled);
++  void setOsc52MaxBytes(int bytes);
++
++signals:
++  void osc52WriteRequested(bool primarySelection, const QString &text, int byteCount);
+ 
+ public slots:
+   // reimplemented from Emulation
+@@ -148,6 +153,16 @@ private:
+   void initTokenizer();
+   int prevCC;
+ 
++  enum class Osc52State { Idle, Target, TargetEnd, Payload, Discard };
++  Osc52State _osc52State = Osc52State::Idle;
++  bool _osc52Escape = false;
++  bool _osc52Primary = false;
++  bool _osc52Enabled = true;
++  int _osc52MaxBytes = 1024 * 1024;
++  QByteArray _osc52Payload;
++  void receiveOsc52(wchar_t ch);
++  void finishOsc52();
++
+   // Set of flags for each of the ASCII characters which indicates
+   // what category they fall into (printable character, control, digit etc.)
+   // for the purposes of decoding terminal output
+diff --git a/lib/ksession.cpp b/lib/ksession.cpp
+index e17ec8acafa3163e76e1b61640923a1868e4be8f..574446524d9db06b213230130cbab6337e19b8d8 100644
+--- a/lib/ksession.cpp
++++ b/lib/ksession.cpp
+@@ -26,6 +26,8 @@
+ 
+ // Qt
+ #include <QApplication>
++#include <QClipboard>
++#include <QTimer>
+ #include <QGuiApplication>
+ #include <QPointer>
+ #include <QRegularExpression>
+@@ -33,6 +35,7 @@
+ // Konsole
+ #include "KeyboardTranslator.h"
+ #include "HistorySearch.h"
++#include "Vt102Emulation.h"
+ 
+ KSession::KSession(QObject *parent) :
+     QObject(parent), m_session(createSession(""))
+@@ -40,6 +43,68 @@ KSession::KSession(QObject *parent) :
+     connect(m_session, SIGNAL(started()), this, SIGNAL(started()));
+     connect(m_session, SIGNAL(finished()), this, SLOT(sessionFinished()));
+     connect(m_session, SIGNAL(titleChanged()), this, SIGNAL(titleChanged()));
++    auto *emulation = qobject_cast<Vt102Emulation *>(m_session->emulation());
++    connect(emulation, &Vt102Emulation::osc52WriteRequested, this, &KSession::requestClipboardWrite);
++    _clipboardPromptExpiry = new QTimer(this);
++    _clipboardPromptExpiry->setSingleShot(true);
++    connect(_clipboardPromptExpiry, &QTimer::timeout, this, [this] { resolveClipboardWrite(false, false); });
++}
++
++void KSession::setClipboardPolicy(ClipboardPolicy policy)
++{
++    if (policy != Deny && policy != AllowWrites)
++        policy = Ask;
++    if (_clipboardPolicy == policy)
++        return;
++    _clipboardPolicy = policy;
++    _allowClipboardForSession = false;
++    resolveClipboardWrite(false, false);
++    if (auto *emulation = qobject_cast<Vt102Emulation *>(m_session->emulation()))
++        emulation->setOsc52Enabled(policy != Deny);
++    emit clipboardPolicyChanged();
++}
++
++void KSession::setOsc52MaxBytes(int bytes)
++{
++    _osc52MaxBytes = qBound(1, bytes, 16 * 1024 * 1024);
++    if (auto *emulation = qobject_cast<Vt102Emulation *>(m_session->emulation()))
++        emulation->setOsc52MaxBytes(_osc52MaxBytes);
++    resolveClipboardWrite(false, false);
++}
++
++void KSession::requestClipboardWrite(bool primarySelection, const QString &text, int byteCount)
++{
++    auto *clipboard = QApplication::clipboard();
++    if (_clipboardPolicy == Deny || (primarySelection && !clipboard->supportsSelection()))
++        return;
++    if (_clipboardPolicy == AllowWrites || _allowClipboardForSession) {
++        clipboard->setText(text, primarySelection ? QClipboard::Selection : QClipboard::Clipboard);
++        return;
++    }
++    if (_clipboardWritePending || (_lastClipboardPrompt.isValid() && _lastClipboardPrompt.elapsed() < 2000))
++        return;
++    _clipboardWritePending = true;
++    _pendingPrimarySelection = primarySelection;
++    _pendingClipboardText = text;
++    _lastClipboardPrompt.start();
++    _clipboardPromptExpiry->start(30000);
++    emit clipboardConsentRequested(primarySelection, byteCount);
++    emit clipboardWritePendingChanged();
++}
++
++void KSession::resolveClipboardWrite(bool allow, bool rememberForSession)
++{
++    if (!_clipboardWritePending)
++        return;
++    _clipboardPromptExpiry->stop();
++    _clipboardWritePending = false;
++    if (allow && _clipboardPolicy == Ask) {
++        QApplication::clipboard()->setText(_pendingClipboardText,
++            _pendingPrimarySelection ? QClipboard::Selection : QClipboard::Clipboard);
++        _allowClipboardForSession = rememberForSession;
++    }
++    _pendingClipboardText.clear();
++    emit clipboardWritePendingChanged();
+ }
+ 
+ KSession::~KSession()
+diff --git a/lib/ksession.h b/lib/ksession.h
+index f4e9d6ef5f8fe012324f5125bdc23e682d048702..56053498b8530b63e304ab5baf3e4eec6f67d648 100644
+--- a/lib/ksession.h
++++ b/lib/ksession.h
+@@ -23,6 +23,7 @@
+ #ifndef KSESSION_H
+ #define KSESSION_H
+ 
++#include <QElapsedTimer>
+ #include <QObject>
+ 
+ // Konsole
+@@ -45,11 +46,23 @@ class KSession : public QObject
+     Q_PROPERTY(bool hasActiveProcess READ hasActiveProcess)
+     Q_PROPERTY(QString foregroundProcessName READ foregroundProcessName)
+     Q_PROPERTY(QString currentDir READ currentDir)
++    Q_PROPERTY(ClipboardPolicy clipboardPolicy READ clipboardPolicy WRITE setClipboardPolicy NOTIFY clipboardPolicyChanged)
++    Q_PROPERTY(int osc52MaxBytes READ osc52MaxBytes WRITE setOsc52MaxBytes)
++    Q_PROPERTY(bool clipboardWritePending READ clipboardWritePending NOTIFY clipboardWritePendingChanged)
+ 
+ public:
+     KSession(QObject *parent = 0);
+     ~KSession();
+ 
++    enum ClipboardPolicy { Deny, Ask, AllowWrites };
++    Q_ENUM(ClipboardPolicy)
++    ClipboardPolicy clipboardPolicy() const { return _clipboardPolicy; }
++    void setClipboardPolicy(ClipboardPolicy policy);
++    int osc52MaxBytes() const { return _osc52MaxBytes; }
++    void setOsc52MaxBytes(int bytes);
++    bool clipboardWritePending() const { return _clipboardWritePending; }
++    Q_INVOKABLE void resolveClipboardWrite(bool allow, bool rememberForSession);
++
+ public:
+     //bool setup();
+     void addView(Konsole::TerminalDisplay *display);
+@@ -130,6 +143,9 @@ signals:
+     void historySizeChanged();
+ 
+     void initialWorkingDirectoryChanged();
++    void clipboardPolicyChanged();
++    void clipboardWritePendingChanged();
++    void clipboardConsentRequested(bool primarySelection, int byteCount);
+ 
+     void matchFound(int startColumn, int startLine, int endColumn, int endLine);
+     void noMatchFound();
+@@ -177,6 +193,15 @@ private:
+     QString m_shellProgram;
+     QStringList m_shellArgs;
+     Konsole::Session *m_session;
++    ClipboardPolicy _clipboardPolicy = Ask;
++    int _osc52MaxBytes = 1024 * 1024;
++    bool _allowClipboardForSession = false;
++    bool _clipboardWritePending = false;
++    bool _pendingPrimarySelection = false;
++    QString _pendingClipboardText;
++    QElapsedTimer _lastClipboardPrompt;
++    QTimer *_clipboardPromptExpiry = nullptr;
++    void requestClipboardWrite(bool primarySelection, const QString &text, int byteCount);
+ 
+ };
+ 

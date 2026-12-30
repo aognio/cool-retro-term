@@ -33,13 +33,13 @@ fi
 "$QT_BIN/qmake" "${QMAKE_ARGS[@]}" "$REPO_ROOT/cool-retro-term.pro"
 make -j"$JOBS"
 
-PLUGIN_DST="$APP/Contents/PlugIns/qmltermwidget"
+PLUGIN_DST="$APP/Contents/PlugIns/QMLTermWidget"
 rm -rf "$PLUGIN_DST"
 mkdir -p "$APP/Contents/PlugIns"
 cp -R qmltermwidget/QMLTermWidget "$PLUGIN_DST"
 
 export QML_IMPORT_PATH="$PWD/$APP/Contents/PlugIns"
-"$QT_BIN/macdeployqt" "$APP" -qmldir="$QML_DIR"
+"$QT_BIN/macdeployqt" "$APP" -qmldir="$QML_DIR" -qmlimport="$QML_IMPORT_PATH"
 
 rm -f "$APP/Contents/PlugIns/sqldrivers/"libqsql{odbc,psql,mimer}.dylib 2>/dev/null || true
 
