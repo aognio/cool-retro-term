@@ -28,10 +28,10 @@ ShaderTerminal {
     property bool isActive: false
     signal sessionFinished()
 
-    property bool loadBloomEffect: appSettings.bloom > 0 || appSettings._frameShininess > 0
+    property bool loadBloomEffect: terminalProfile.bloom > 0 || terminalProfile._frameShininess > 0
 
     id: mainShader
-    opacity: appSettings.windowOpacity * 0.3 + 0.7
+    opacity: terminalProfile.windowOpacity * 0.3 + 0.7
 
     source: terminal.mainSource
     burnInEffect: terminal.burnInEffect
@@ -44,6 +44,7 @@ ShaderTerminal {
 
     PreprocessedTerminal {
         id: terminal
+        terminalProfile: mainShader.terminalProfile
         anchors.fill: parent
         isActive: mainShader.isActive
         onSessionFinished: mainShader.sessionFinished()

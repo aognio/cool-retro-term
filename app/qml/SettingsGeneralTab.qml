@@ -23,10 +23,18 @@ import QtQuick.Layouts 1.1
 import QtQuick.Dialogs
 
 ColumnLayout {
+    id: generalTab
+    required property TerminalProfile terminalProfile
+
+    function loadProfile(index) {
+        if (index >= 0 && index < appSettings.profilesList.count)
+            terminalProfile.applyString(appSettings.profilesList.get(index).obj_string)
+    }
+
     GroupBox {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        title: qsTr("Profile")
+        title: qsTr("Current Tab Profile")
         padding: appSettings.defaultMargin
         RowLayout {
             anchors.fill: parent
@@ -46,7 +54,7 @@ ColumnLayout {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: profilesView.currentIndex = index
-                            onDoubleClicked: appSettings.loadProfile(index)
+                            onDoubleClicked: generalTab.loadProfile(index)
                         }
                     }
                 }
@@ -67,11 +75,7 @@ ColumnLayout {
                     property alias currentIndex: profilesView.currentIndex
                     enabled: currentIndex >= 0
                     text: qsTr("Load")
-                    onClicked: {
-                        var index = currentIndex
-                        if (index >= 0)
-                            appSettings.loadProfile(index)
-                    }
+                    onClicked: generalTab.loadProfile(currentIndex)
                 }
                 Button {
                     Layout.fillWidth: true
@@ -194,44 +198,44 @@ ColumnLayout {
                 text: qsTr("Brightness")
             }
             SimpleSlider {
-                onValueChanged: appSettings.brightness = value
-                value: appSettings.brightness
+                onMoved: terminalProfile.brightness = value
+                value: terminalProfile.brightness
             }
             Label {
                 text: qsTr("Contrast")
             }
             SimpleSlider {
-                onValueChanged: appSettings.contrast = value
-                value: appSettings.contrast
+                onMoved: terminalProfile.contrast = value
+                value: terminalProfile.contrast
             }
             Label {
                 text: qsTr("Margin")
             }
             SimpleSlider {
-                onValueChanged: appSettings._margin = value
-                value: appSettings._margin
+                onMoved: terminalProfile._margin = value
+                value: terminalProfile._margin
             }
             Label {
                 text: qsTr("Radius")
             }
             SimpleSlider {
-                onValueChanged: appSettings._screenRadius = value
-                value: appSettings._screenRadius
+                onMoved: terminalProfile._screenRadius = value
+                value: terminalProfile._screenRadius
             }
             Label {
                 text: qsTr("Frame size")
             }
             SimpleSlider {
-                onValueChanged: appSettings._frameSize = value
-                value: appSettings._frameSize
+                onMoved: terminalProfile._frameSize = value
+                value: terminalProfile._frameSize
             }
             Label {
                 text: qsTr("Opacity")
                 visible: !appSettings.isMacOS
             }
             SimpleSlider {
-                onValueChanged: appSettings.windowOpacity = value
-                value: appSettings.windowOpacity
+                onMoved: terminalProfile.windowOpacity = value
+                value: terminalProfile.windowOpacity
                 visible: !appSettings.isMacOS
             }
         }
@@ -242,7 +246,7 @@ ColumnLayout {
         id: insertname
         onNameSelected: {
             appSettings.appendCustomProfile(name,
-                                            appSettings.composeProfileString())
+                                            appSettings.stringify(terminalProfile.snapshot()))
         }
     }
     MessageDialog {

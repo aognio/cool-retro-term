@@ -540,9 +540,15 @@ const FontEntry *FontManager::findFontByName(const QString &name) const
 
 QString FontManager::resolveFontFamily(const QString &sourcePath)
 {
-    const auto cached = m_loadedFamilies.constFind(sourcePath);
-    if (cached != m_loadedFamilies.constEnd()) {
-        return cached.value();
+    // Font registrations belong to QApplication, not to an individual tab.
+    static QHash<QString, QString> loadedFamilies;
+    const auto cached = loadedFamilies.constFind(sourcePath);
+    if (cached != loadedFamilies.constEnd()) {
+        const QString family = cached.value();
+        if (!family.isEmpty()) {
+            m_bundledFamilies.insert(family);
+        }
+        return family;
     }
 
     const int fontId = QFontDatabase::addApplicationFont(sourcePath);
@@ -558,7 +564,7 @@ QString FontManager::resolveFontFamily(const QString &sourcePath)
         m_bundledFamilies.insert(family);
     }
 
-    m_loadedFamilies.insert(sourcePath, family);
+    loadedFamilies.insert(sourcePath, family);
     return family;
 }
 

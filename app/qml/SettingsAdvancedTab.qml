@@ -25,6 +25,8 @@ import QtQml 2.0
 import "Components"
 
 ColumnLayout {
+    required property TerminalProfile terminalProfile
+
     GroupBox {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -56,8 +58,8 @@ ColumnLayout {
             CheckBox {
                 id: blinkingCursor
                 text: qsTr("Blinking Cursor")
-                checked: appSettings.blinkingCursor
-                onCheckedChanged: appSettings.blinkingCursor = checked
+                checked: terminalProfile.blinkingCursor
+                onClicked: terminalProfile.blinkingCursor = checked
             }
             CheckBox {
                 id: showMenubar

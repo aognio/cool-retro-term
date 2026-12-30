@@ -23,6 +23,7 @@ import "utils.js" as Utils
 
 Loader {
     id: burnInEffect
+    required property TerminalProfile terminalProfile
 
     property ShaderEffectSource effectSource: item ? item.source : null
     property bool resizing: false
@@ -30,12 +31,12 @@ Loader {
     property real lastUpdate: 0
     property real prevLastUpdate: 0
 
-    property real burnIn: appSettings.burnIn
+    property real burnIn: terminalProfile.burnIn
     property real burnInFadeTime: 1 / Utils.lint(_minBurnInFadeTime, _maxBurnInFadeTime, burnIn)
     property real _minBurnInFadeTime: appSettings.minBurnInFadeTime
     property real _maxBurnInFadeTime: appSettings.maxBurnInFadeTime
 
-    active: appSettings.burnIn !== 0
+    active: burnIn !== 0
 
     anchors.fill: parent
 
@@ -83,7 +84,7 @@ Loader {
             }
             // Restart blurred source settings change.
             Connections {
-                target: appSettings.fontManager
+                target: terminalProfile.fontManager
 
                 onTerminalFontChanged: {
                     burnInEffect.restartBlurSource()
@@ -91,15 +92,14 @@ Loader {
             }
 
             Connections {
+                target: terminalProfile
+
+                function onBurnInChanged() { burnInEffect.restartBlurSource() }
+                function onRasterizationChanged() { burnInEffect.restartBlurSource() }
+            }
+
+            Connections {
                 target: appSettings
-
-                onBurnInChanged: {
-                    burnInEffect.restartBlurSource()
-                }
-
-                onRasterizationChanged: {
-                    burnInEffect.restartBlurSource()
-                }
 
                 onBurnInQualityChanged: {
                     burnInEffect.restartBlurSource()

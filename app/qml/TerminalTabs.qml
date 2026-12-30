@@ -26,7 +26,9 @@ Item {
     id: tabsRoot
 
     readonly property int innerPadding: 6
-    readonly property string currentTitle: tabsModel.get(currentIndex).title ?? "cool-retro-term"
+    readonly property var currentTab: currentIndex >= 0 && currentIndex < tabsModel.count ? tabsModel.get(currentIndex) : null
+    readonly property string currentTitle: currentTab && currentTab.title ? currentTab.title : "cool-retro-term"
+    readonly property TerminalProfile currentProfile: currentTab ? currentTab.profileState : null
     property alias currentIndex: tabBar.currentIndex
     readonly property int count: tabsModel.count
     property size terminalSize: Qt.size(0, 0)
@@ -39,7 +41,11 @@ Item {
     }
 
     function addTab() {
-        tabsModel.append({ title: "" })
+        var profile = profileFactory.createObject(tabsRoot)
+        if (!profile)
+            return
+        profile.apply(appSettings.defaultProfile.snapshot())
+        tabsModel.append({ title: "", profileState: profile })
         tabBar.currentIndex = tabsModel.count - 1
     }
 
@@ -49,12 +55,22 @@ Item {
             return
         }
 
+        if (index < 0 || index >= tabsModel.count)
+            return
+        var profile = tabsModel.get(index).profileState
+        var previousIndex = tabBar.currentIndex
         tabsModel.remove(index)
-        tabBar.currentIndex = Math.min(tabBar.currentIndex, tabsModel.count - 1)
+        tabBar.currentIndex = Math.min(previousIndex - (index < previousIndex ? 1 : 0), tabsModel.count - 1)
+        profile.destroy()
     }
 
     ListModel {
         id: tabsModel
+    }
+
+    Component {
+        id: profileFactory
+        TerminalProfile { fontScaling: appSettings.fontScaling }
     }
 
     Component.onCompleted: addTab()
@@ -130,8 +146,13 @@ Item {
             Repeater {
                 model: tabsModel
                 TerminalContainer {
+                    id: tabTerminal
+                    required property int index
+                    required property TerminalProfile profileState
+                    terminalProfile: profileState
                     property bool shouldHaveFocus: terminalWindow.active && StackLayout.isCurrentItem
                     isActive: StackLayout.isCurrentItem
+                    onIsActiveChanged: updateTerminalSize()
                     onShouldHaveFocusChanged: {
                         if (shouldHaveFocus) {
                             activate()
@@ -144,10 +165,8 @@ Item {
                     onTerminalSizeChanged: updateTerminalSize()
 
                     function updateTerminalSize() {
-                        // Every tab will have the same size so we can simply take the first one.
-                        if (index == 0) {
-                            tabsRoot.terminalSize = terminalSize
-                        }
+                        if (tabTerminal.isActive)
+                            tabsRoot.terminalSize = tabTerminal.terminalSize
                     }
                 }
             }

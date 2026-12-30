@@ -25,6 +25,8 @@ import QtQml 2.0
 import "Components"
 
 ColumnLayout {
+    required property TerminalProfile terminalProfile
+
     GroupBox {
         title: qsTr("Font")
         Layout.fillWidth: true
@@ -40,22 +42,22 @@ ColumnLayout {
                 Layout.fillWidth: true
                 RadioButton {
                     text: qsTr("Bundled")
-                    checked: appSettings.fontSource === appSettings.bundled_fonts
+                    checked: terminalProfile.fontSource === terminalProfile.bundled_fonts
                     onClicked: {
-                        appSettings.fontSource = appSettings.bundled_fonts
+                        terminalProfile.fontSource = terminalProfile.bundled_fonts
                     }
                 }
                 RadioButton {
                     text: qsTr("System")
-                    checked: appSettings.fontSource === appSettings.system_fonts
+                    checked: terminalProfile.fontSource === terminalProfile.system_fonts
                     onClicked: {
-                        appSettings.fontSource = appSettings.system_fonts
+                        terminalProfile.fontSource = terminalProfile.system_fonts
                     }
                 }
             }
             Label {
                 text: qsTr("Rendering")
-                enabled: appSettings.fontSource === appSettings.bundled_fonts
+                enabled: terminalProfile.fontSource === terminalProfile.bundled_fonts
             }
             ComboBox {
                 id: renderingBox
@@ -64,11 +66,9 @@ ColumnLayout {
 
                 Layout.fillWidth: true
                 model: [qsTr("Default"), qsTr("Scanlines"), qsTr("Pixels"), qsTr("Sub-Pixels"), qsTr("Modern")]
-                currentIndex: appSettings.rasterization
-                onCurrentIndexChanged: {
-                    appSettings.rasterization = currentIndex
-                }
-                enabled: appSettings.fontSource === appSettings.bundled_fonts
+                currentIndex: terminalProfile.rasterization
+                onActivated: terminalProfile.rasterization = currentIndex
+                enabled: terminalProfile.fontSource === terminalProfile.bundled_fonts
             }
             Label {
                 text: qsTr("Name")
@@ -76,27 +76,29 @@ ColumnLayout {
             ComboBox {
                 id: fontChanger
                 Layout.fillWidth: true
-                model: appSettings.filteredFontList
+                model: terminalProfile.filteredFontList
                 textRole: "text"
                 onActivated: {
-                    var font = appSettings.filteredFontList.get(currentIndex)
+                    var font = terminalProfile.filteredFontList.get(currentIndex)
 
                     // If selecting a high-res font while not in Modern mode,
                     // switch to Modern to render at full resolution.
-                    if (!font.lowResolutionFont && appSettings.rasterization !== appSettings.modern_rasterization) {
-                        appSettings.rasterization = appSettings.modern_rasterization
+                    if (!font.lowResolutionFont && terminalProfile.rasterization !== terminalProfile.modern_rasterization) {
+                        terminalProfile.rasterization = terminalProfile.modern_rasterization
                     }
                     // If selecting a low-res font while in Modern mode, switch back to default.
-                    if (font.lowResolutionFont && appSettings.rasterization === appSettings.modern_rasterization) {
-                        appSettings.rasterization = appSettings.no_rasterization
+                    if (font.lowResolutionFont && terminalProfile.rasterization === terminalProfile.modern_rasterization) {
+                        terminalProfile.rasterization = terminalProfile.no_rasterization
                     }
 
-                    appSettings.fontName = font.name
+                    terminalProfile.fontName = font.name
                 }
                 function updateIndex() {
-                    for (var i = 0; i < appSettings.filteredFontList.count; i++) {
-                        var font = appSettings.filteredFontList.get(i)
-                        if (font.name === appSettings.fontName) {
+                    if (!model)
+                        return
+                    for (var i = 0; i < model.count; i++) {
+                        var font = model.get(i)
+                        if (font.name === terminalProfile.fontName) {
                             currentIndex = i
                             return
                         }
@@ -104,7 +106,7 @@ ColumnLayout {
                     currentIndex = 0
                 }
                 Connections {
-                    target: appSettings.fontManager
+                    target: terminalProfile.fontManager
 
                     onTerminalFontChanged: {
                         fontChanger.updateIndex()
@@ -114,6 +116,7 @@ ColumnLayout {
                         fontChanger.updateIndex()
                     }
                 }
+                onModelChanged: updateIndex()
                 Component.onCompleted: updateIndex()
             }
             Label {
@@ -142,8 +145,8 @@ ColumnLayout {
                 Slider {
                     Layout.fillWidth: true
                     id: widthChanger
-                    onValueChanged: appSettings.fontWidth = value
-                    value: appSettings.fontWidth
+                    onMoved: terminalProfile.fontWidth = value
+                    value: terminalProfile.fontWidth
                     stepSize: 0.05
                     from: 0.5
                     to: 1.5
@@ -160,8 +163,8 @@ ColumnLayout {
                 Slider {
                     Layout.fillWidth: true
                     id: lineSpacingChanger
-                    onValueChanged: appSettings.lineSpacing = value
-                    value: appSettings.lineSpacing
+                    onMoved: terminalProfile.lineSpacing = value
+                    value: terminalProfile.lineSpacing
                     stepSize: 0.01
                     from: 0.0
                     to: 1.0
@@ -183,14 +186,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 CheckableSlider {
                     name: qsTr("Chroma Color")
-                    onNewValue: function(newValue) { appSettings.chromaColor = newValue }
-                    value: appSettings.chromaColor
+                    onNewValue: function(newValue) { terminalProfile.chromaColor = newValue }
+                    value: terminalProfile.chromaColor
                 }
                 CheckableSlider {
                     name: qsTr("Saturation Color")
-                    onNewValue: function(newValue) { appSettings.saturationColor = newValue }
-                    value: appSettings.saturationColor
-                    enabled: appSettings.chromaColor !== 0
+                    onNewValue: function(newValue) { terminalProfile.saturationColor = newValue }
+                    value: terminalProfile.saturationColor
+                    enabled: terminalProfile.chromaColor !== 0
                 }
             }
             RowLayout {
@@ -199,22 +202,22 @@ ColumnLayout {
                     name: qsTr("Font")
                     height: 50
                     Layout.fillWidth: true
-                    onColorSelected: appSettings._fontColor = color
-                    color: appSettings._fontColor
+                    onColorSelected: terminalProfile._fontColor = color
+                    color: terminalProfile._fontColor
                 }
                 ColorButton {
                     name: qsTr("Background")
                     height: 50
                     Layout.fillWidth: true
-                    onColorSelected: appSettings._backgroundColor = color
-                    color: appSettings._backgroundColor
+                    onColorSelected: terminalProfile._backgroundColor = color
+                    color: terminalProfile._backgroundColor
                 }
                 ColorButton {
                     name: qsTr("Frame")
                     height: 50
                     Layout.fillWidth: true
-                    onColorSelected: appSettings._frameColor = color
-                    color: appSettings._frameColor
+                    onColorSelected: terminalProfile._frameColor = color
+                    color: terminalProfile._frameColor
                 }
             }
         }

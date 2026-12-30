@@ -59,7 +59,7 @@ MenuBar {
             delegate: MenuItem {
                 text: model.text
                 onTriggered: {
-                    appSettings.loadProfileString(obj_string)
+                    terminalWindow.applyProfile(obj_string)
                 }
             }
             onObjectAdded: function(index, object) { profilesMenu.insertItem(index, object) }

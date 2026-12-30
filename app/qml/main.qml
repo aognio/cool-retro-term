@@ -32,10 +32,6 @@ QtObject {
         enableTimer: windowsModel.count > 0
     }
 
-    property SettingsWindow settingsWindow: SettingsWindow {
-        visible: false
-    }
-
     property AboutDialog aboutDialog: AboutDialog {
         visible: false
     }

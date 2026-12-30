@@ -61,9 +61,7 @@ RowLayout {
         id: slider
         stepSize: parent.stepSize
         Layout.fillWidth: true
-        onValueChanged: {
-            newValue(value)
-        }
+        onMoved: setting_component.newValue(value)
     }
     SizedLabel {
         text: Math.round(

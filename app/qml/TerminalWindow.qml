@@ -44,6 +44,31 @@ ApplicationWindow {
 
     menuBar: WindowMenu { }
 
+    property SettingsWindow settingsWindow: null
+
+    function applyProfile(profileString) {
+        if (terminalTabs.currentProfile)
+            terminalTabs.currentProfile.applyString(profileString)
+    }
+
+    function showSettings() {
+        if (!settingsWindow)
+            settingsWindow = settingsComponent.createObject(terminalWindow)
+        if (settingsWindow) {
+            settingsWindow.show()
+            settingsWindow.requestActivate()
+            settingsWindow.raise()
+        }
+    }
+
+    Component {
+        id: settingsComponent
+        SettingsWindow {
+            transientParent: terminalWindow
+            terminalProfile: terminalTabs.currentProfile ?? appSettings.defaultProfile
+        }
+    }
+
     property real normalizedWindowScale: 1024 / ((0.5 * width + 0.5 * height))
 
     color: "#00000000"
@@ -74,11 +99,7 @@ ApplicationWindow {
     Action {
         id: showsettingsAction
         text: qsTr("Settings")
-        onTriggered: {
-            settingsWindow.show()
-            settingsWindow.requestActivate()
-            settingsWindow.raise()
-        }
+        onTriggered: terminalWindow.showSettings()
     }
     Action {
         id: copyAction

@@ -28,6 +28,7 @@ import "utils.js" as Utils
 
 Item{
     id: terminalContainer
+    required property TerminalProfile terminalProfile
     signal sessionFinished()
 
     property size virtualResolution: Qt.size(kterminal.totalWidth, kterminal.totalHeight)
@@ -67,7 +68,7 @@ Item{
 
     //When settings are updated sources need to be redrawn.
     Connections {
-        target: appSettings
+        target: terminalProfile
 
         onFontScalingChanged: {
             terminalContainer.updateSources()
@@ -96,8 +97,8 @@ Item{
     QMLTermWidget {
         id: kterminal
 
-        property int textureResolutionScale: appSettings.lowResolutionFont ? Screen.devicePixelRatio : 1
-        property int margin: appSettings.margin / screenScaling
+        property int textureResolutionScale: terminalProfile.lowResolutionFont ? Screen.devicePixelRatio : 1
+        property int margin: terminalProfile.margin / screenScaling
         property int totalWidth: Math.floor(parent.width / (screenScaling * fontWidth))
         property int totalHeight: Math.floor(parent.height / screenScaling)
 
@@ -115,7 +116,7 @@ Item{
         }
 
         fullCursorHeight: true
-        blinkingCursor: appSettings.blinkingCursor
+        blinkingCursor: terminalProfile.blinkingCursor
 
         colorScheme: "cool-retro-term"
 
@@ -187,12 +188,13 @@ Item{
             forceActiveFocus();
         }
         Component.onCompleted: {
-            appSettings.fontManager.terminalFontChanged.connect(handleFontChanged);
-            appSettings.fontManager.refresh()
+            terminalProfile.fontManager.terminalFontChanged.connect(handleFontChanged);
+            terminalProfile.fontManager.refresh()
             startSession();
         }
         Component.onDestruction: {
-            appSettings.fontManager.terminalFontChanged.disconnect(handleFontChanged);
+            if (terminalProfile)
+                terminalProfile.fontManager.terminalFontChanged.disconnect(handleFontChanged);
         }
     }
 
@@ -213,8 +215,8 @@ Item{
     property alias contextmenu: menuLoader.item
 
     MouseArea {
-        property real margin: appSettings.margin
-        property real frameSize: appSettings.frameSize * terminalWindow.normalizedWindowScale
+        property real margin: terminalProfile.margin
+        property real frameSize: terminalProfile.frameSize * terminalWindow.normalizedWindowScale
 
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         anchors.fill: parent
@@ -258,7 +260,7 @@ Item{
 
             var cc = Qt.size(0.5 - x, 0.5 - y);
             var distortion = (cc.height * cc.height + cc.width * cc.width)
-                    * appSettings.screenCurvature * appSettings.screenCurvatureSize
+                    * terminalProfile.screenCurvature * appSettings.screenCurvatureSize
                     * terminalWindow.normalizedWindowScale;
 
             return Qt.point((x - cc.width  * (1+distortion) * distortion) * (kterminal.totalWidth),
@@ -280,7 +282,7 @@ Item{
 
         property int burnInScaling: scaleTexture * appSettings.burnInQuality
 
-        width: Math.round(appSettings.lowResolutionFont
+        width: Math.round(terminalProfile.lowResolutionFont
                ? kterminal.totalWidth * Math.max(1, burnInScaling)
                : kterminal.totalWidth * scaleTexture * appSettings.burnInQuality)
 
@@ -291,6 +293,7 @@ Item{
 
         BurnInEffect {
             id: burnInEffect
+            terminalProfile: terminalContainer.terminalProfile
         }
     }
 }

@@ -22,6 +22,8 @@ import QtQuick.Controls 2.0
 import QtQuick.Layouts 1.1
 
 ColumnLayout {
+    required property TerminalProfile terminalProfile
+
     Layout.fillWidth: true
     Layout.fillHeight: true
     spacing: 2
@@ -37,59 +39,58 @@ ColumnLayout {
 
             CheckableSlider {
                 name: qsTr("Bloom")
-                onNewValue: function(newValue) { appSettings.bloom = newValue }
-                value: appSettings.bloom
+                onNewValue: function(newValue) { terminalProfile.bloom = newValue }
+                value: terminalProfile.bloom
             }
             CheckableSlider {
                 name: qsTr("BurnIn")
-                onNewValue: function(newValue) { appSettings.burnIn = newValue }
-                value: appSettings.burnIn
+                onNewValue: function(newValue) { terminalProfile.burnIn = newValue }
+                value: terminalProfile.burnIn
             }
             CheckableSlider {
                 name: qsTr("Static Noise")
-                onNewValue: function(newValue) { appSettings.staticNoise = newValue }
-                value: appSettings.staticNoise
+                onNewValue: function(newValue) { terminalProfile.staticNoise = newValue }
+                value: terminalProfile.staticNoise
             }
             CheckableSlider {
                 name: qsTr("Jitter")
-                onNewValue: function(newValue) { appSettings.jitter = newValue }
-                value: appSettings.jitter
+                onNewValue: function(newValue) { terminalProfile.jitter = newValue }
+                value: terminalProfile.jitter
             }
             CheckableSlider {
                 name: qsTr("Glow Line")
-                onNewValue: function(newValue) { appSettings.glowingLine = newValue }
-                value: appSettings.glowingLine
+                onNewValue: function(newValue) { terminalProfile.glowingLine = newValue }
+                value: terminalProfile.glowingLine
             }
             CheckableSlider {
                 name: qsTr("Screen Curvature")
-                onNewValue: function(newValue) { appSettings.screenCurvature = newValue }
-                value: appSettings.screenCurvature
+                onNewValue: function(newValue) { terminalProfile.screenCurvature = newValue }
+                value: terminalProfile.screenCurvature
             }
             CheckableSlider {
                 name: qsTr("Ambient Light")
-                onNewValue: function(newValue) { appSettings.ambientLight = newValue }
-                value: appSettings.ambientLight
-                enabled: appSettings.framesIndex !== 0
+                onNewValue: function(newValue) { terminalProfile.ambientLight = newValue }
+                value: terminalProfile.ambientLight
             }
             CheckableSlider {
                 name: qsTr("Flickering")
-                onNewValue: function(newValue) { appSettings.flickering = newValue }
-                value: appSettings.flickering
+                onNewValue: function(newValue) { terminalProfile.flickering = newValue }
+                value: terminalProfile.flickering
             }
             CheckableSlider {
                 name: qsTr("Horizontal Sync")
-                onNewValue: function(newValue) { appSettings.horizontalSync = newValue }
-                value: appSettings.horizontalSync
+                onNewValue: function(newValue) { terminalProfile.horizontalSync = newValue }
+                value: terminalProfile.horizontalSync
             }
             CheckableSlider {
                 name: qsTr("RGB Shift")
-                onNewValue: function(newValue) { appSettings.rgbShift = newValue }
-                value: appSettings.rgbShift
+                onNewValue: function(newValue) { terminalProfile.rgbShift = newValue }
+                value: terminalProfile.rgbShift
             }
             CheckableSlider {
                 name: qsTr("Frame Shininess")
-                onNewValue: function(newValue) { appSettings._frameShininess = newValue }
-                value: appSettings._frameShininess
+                onNewValue: function(newValue) { terminalProfile._frameShininess = newValue }
+                value: terminalProfile._frameShininess
             }
         }
     }

@@ -28,6 +28,7 @@ ApplicationWindow {
     readonly property real tabButtonPadding: 10
 
     id: settings_window
+    required property TerminalProfile terminalProfile
     title: qsTr("Settings")
     width: 640
     height: 520
@@ -67,10 +68,10 @@ ApplicationWindow {
 
             currentIndex: bar.currentIndex
 
-            SettingsGeneralTab { }
-            SettingsTerminalTab { }
-            SettingsEffectsTab { }
-            SettingsAdvancedTab { }
+            SettingsGeneralTab { terminalProfile: settings_window.terminalProfile }
+            SettingsTerminalTab { terminalProfile: settings_window.terminalProfile }
+            SettingsEffectsTab { terminalProfile: settings_window.terminalProfile }
+            SettingsAdvancedTab { terminalProfile: settings_window.terminalProfile }
         }
     }
 }

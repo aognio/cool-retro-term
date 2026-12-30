@@ -29,6 +29,7 @@ RowLayout {
     property alias minimumValue: slider.from
     property alias maximumValue: slider.to
     property real maxMultiplier: 100
+    signal moved()
 
     id: setting_component
     spacing: 10
@@ -36,6 +37,7 @@ RowLayout {
         id: slider
         stepSize: parent.stepSize
         Layout.fillWidth: true
+        onMoved: setting_component.moved()
     }
     SizedLabel {
         text: Math.round(value * maxMultiplier) + "%"

@@ -104,7 +104,6 @@ private:
     qreal m_baseFontScaling = 0.75;
     bool m_lowResolutionFont = false;
 
-    QHash<QString, QString> m_loadedFamilies;
     QSet<QString> m_bundledFamilies;
 };
 
