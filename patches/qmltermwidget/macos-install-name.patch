@@ -1,0 +1,14 @@
+diff --git a/qmltermwidget.pro b/qmltermwidget.pro
+--- a/qmltermwidget.pro
++++ b/qmltermwidget.pro
+@@ -3,6 +3,9 @@ TARGET = qmltermwidget
+ QT += qml quick widgets
+ CONFIG += qt plugin
+ DEFINES += QTERMWIDGET_LIBRARY
+ 
++# Native tests also link to the QML plugin. A bare install name ignores LC_RPATH.
++macx:QMAKE_LFLAGS += -Wl,-install_name,@rpath/lib$${TARGET}.dylib
++
+ include(lib.pri)
+ 
+ DESTDIR = $$OUT_PWD/QMLTermWidget

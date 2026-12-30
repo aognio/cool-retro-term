@@ -36,13 +36,14 @@ QSB_BIN = $$[QT_HOST_BINS]/qsb
 isEmpty(QSB_BIN): QSB_BIN = $$[QT_INSTALL_BINS]/qsb
 
 SHADERS_DIR = $${_PRO_FILE_PWD_}/shaders
+VARIANT_SHADER_DIR = $$relative_path($$SHADERS_DIR, $$OUT_PWD)
 SHADERS += $$files($$SHADERS_DIR/*.frag) $$files($$SHADERS_DIR/*.vert)
 SHADERS -= $$SHADERS_DIR/terminal_dynamic.frag
 SHADERS -= $$SHADERS_DIR/terminal_static.frag
 SHADERS -= $$SHADERS_DIR/passthrough.vert
 
 qsb.input = SHADERS
-qsb.output = ../../app/shaders/${QMAKE_FILE_NAME}.qsb
+qsb.output = $${VARIANT_SHADER_DIR}/${QMAKE_FILE_NAME}.qsb
 qsb.commands = $$QSB_BIN --glsl \"100 es,120,150\" --hlsl 50 --msl 12 --qt6 -o ${QMAKE_FILE_OUT} ${QMAKE_FILE_IN}
 qsb.clean = $$qsb.output
 qsb.name = qsb ${QMAKE_FILE_IN}
@@ -56,7 +57,6 @@ STATIC_SHADER = $$SHADERS_DIR/terminal_static.frag
 
 RASTER_MODES = 0 1 2 3 4
 BINARY_FLAGS = 0 1
-VARIANT_SHADER_DIR = $$relative_path($$PWD/shaders, $$OUT_PWD)
 VARIANT_OUTPUTS =
 
 for(raster_mode, RASTER_MODES) {

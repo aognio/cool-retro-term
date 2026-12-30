@@ -25,18 +25,18 @@ OSC 52 accepts padded Base64 UTF-8 text, up to 1 MiB decoded by default. `c` wri
 
 ## Build and verify the fork
 
-On macOS, install the Xcode command-line tools and Qt 6.10 (including **Qt 5 Compatibility** and **Qt Shader Tools**). Put Qt’s `bin` directory on `PATH`, then run from the checkout:
+On macOS, install Xcode, Python 3.9 or later, and Qt 6.10 (including **Qt 5 Compatibility** and **Qt Shader Tools**). Put Qt’s `bin` directory on `PATH` or set `QT_DIR` to the Qt SDK prefix, then run from the checkout:
 
 ```sh
 git submodule update --init --recursive
 bash scripts/build-dmg.sh
 ```
 
-The script applies the checked-in patch to the pinned QMLTermWidget checkout and puts an ad-hoc-signed DMG in the directory where you ran the command. It does not install the app. The bundle is not notarized. If you already run the installed Cool Retro Term, save your work and quit it before opening the new bundle; both builds use the same single-instance identifier.
+The script applies the dependency patches, builds into a fresh `build/dmg.*` directory, runs the native terminal tests, and verifies the bundle’s dependencies and signature before creating the DMG. The DMG lands in the directory where you ran the command. The app is ad-hoc signed, not notarized. Quit any running Cool Retro Term instance before launching the new bundle; the two builds share a single-instance identifier.
 
-For Linux packaging, run `bash scripts/build-appimage.sh` with Qt and the existing AppImage build dependencies available. A manual `qmake` build needs `bash scripts/apply-qmltermwidget-patches.sh` first. The patch can be applied repeatedly to the pinned dependency and does not require a private fork.
+For Linux packaging, run `bash scripts/build-appimage.sh` with Qt and the existing AppImage build dependencies available. For a manual build, apply the dependency patches with `bash scripts/apply-qmltermwidget-patches.sh`, then configure the top-level project with `qmake CONFIG+=terminal_tests` in your build directory. On Apple Silicon with Qt 6.10 and recent Apple Clang, also pass `QMAKE_APPLE_DEVICE_ARCHS=arm64 'QMAKE_CXXFLAGS+=-include arm_acle.h'`.
 
-Run `python3 tests/test_tab_profiles.py` with PySide6 installed to test the QML routing. Build `tests/terminal_protocol.pro` with `TERMWIDGET_BUILD` pointing to the absolute directory of the built QMLTermWidget library. Run the resulting QtTest executable with `QT_QPA_PLATFORM=offscreen` and `QT_QUICK_BACKEND=software`. On macOS, set `DYLD_LIBRARY_PATH` to the same plugin directory. On Apple Silicon with recent Apple Clang and Qt 6.10, pass `QMAKE_APPLE_DEVICE_ARCHS=arm64 'QMAKE_CXXFLAGS+=-include arm_acle.h'` to the test’s `qmake`, as the DMG build does.
+After building, run `make check` from the build directory, or invoke `tests/terminal_protocol` directly. The test runs offscreen and needs no loader environment variables. For the QML routing tests, run `python3 tests/test_tab_profiles.py` from the checkout with PySide6 installed.
 
 For an end-to-end check, run `python3 tests/manual_terminal_probe.py mouse --mode 1003` in a local or SSH tab. Toggle Local Selection Mode and compare the reported input. Run `python3 tests/manual_terminal_probe.py redraw --seconds 1800` in multiple tabs to generate a sustained redraw load.
 

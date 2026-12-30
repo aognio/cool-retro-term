@@ -24,6 +24,7 @@
 
 #if defined(Q_OS_MAC)
 #include <CoreFoundation/CoreFoundation.h>
+#include <QFile>
 #include <QStyleFactory>
 #include <QMenu>
 #endif
@@ -130,12 +131,17 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("workdir", getNamedArgument(args, "--workdir", QDir::homePath()));
     engine.rootContext()->setContextProperty("fileIO", &fileIO);
 
-    // Manage import paths for Linux and OSX.
-    QStringList importPathList = engine.importPathList();
-    importPathList.append(QCoreApplication::applicationDirPath() + "/qmltermwidget");
-    importPathList.append(QCoreApplication::applicationDirPath() + "/../PlugIns");
-    importPathList.append(QCoreApplication::applicationDirPath() + "/../../../qmltermwidget");
-    engine.setImportPathList(importPathList);
+    // macdeployqt configures the deployed QML import path in qt.conf.
+    // Use the sibling module only when running an undeployed build.
+    const QString appDir = QCoreApplication::applicationDirPath();
+#if defined(Q_OS_MAC)
+    if (!QFile::exists(appDir + "/../Resources/qt.conf"))
+        engine.addImportPath(appDir + "/../../../qmltermwidget");
+#else
+    auto importPaths = engine.importPathList();
+    importPaths.append(appDir + "/qmltermwidget");
+    engine.setImportPathList(importPaths);
+#endif
 
     engine.load(QUrl(QStringLiteral ("qrc:/main.qml")));
 
