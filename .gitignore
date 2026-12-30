@@ -55,3 +55,6 @@ build
 .DS_Store
 *.app
 *.dmg
+
+# Local engineering workspace
+.development/
