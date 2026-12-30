@@ -51,6 +51,10 @@ QtObject {
     property bool useCustomCommand: false
     property string customCommand: ""
     property real fontScaling: 1.0
+    property bool defaultLocalSelectionMode: true
+    property bool localScrollbackOnly: false
+    property bool copyOnSelect: false
+    property string localSelectionShortcut: isMacOS ? "Meta+Shift+M" : "Ctrl+Shift+M"
 
     // New tabs copy this startup default; interactive edits never mutate it.
     readonly property TerminalProfile defaultProfile: TerminalProfile {}
@@ -90,7 +94,11 @@ QtObject {
             "bloomQuality": bloomQuality,
             "burnInQuality": burnInQuality,
             "useCustomCommand": useCustomCommand,
-            "customCommand": customCommand
+            "customCommand": customCommand,
+            "defaultLocalSelectionMode": defaultLocalSelectionMode,
+            "localScrollbackOnly": localScrollbackOnly,
+            "copyOnSelect": copyOnSelect,
+            "localSelectionShortcut": localSelectionShortcut
         }
         return stringify(settings)
     }
@@ -146,6 +154,11 @@ QtObject {
                 !== undefined ? settings.useCustomCommand : useCustomCommand
         customCommand = settings.customCommand
                 !== undefined ? settings.customCommand : customCommand
+
+        defaultLocalSelectionMode = settings.defaultLocalSelectionMode ?? defaultLocalSelectionMode
+        localScrollbackOnly = settings.localScrollbackOnly ?? localScrollbackOnly
+        copyOnSelect = settings.copyOnSelect ?? copyOnSelect
+        localSelectionShortcut = settings.localSelectionShortcut ?? localSelectionShortcut
     }
 
     function storeCustomProfiles() {

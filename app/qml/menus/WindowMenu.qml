@@ -36,6 +36,7 @@ MenuBar {
         title: qsTr("Edit")
         MenuItem { action: copyAction }
         MenuItem { action: pasteAction }
+        MenuItem { action: localSelectionAction }
         MenuSeparator {}
         MenuItem { action: showsettingsAction }
     }

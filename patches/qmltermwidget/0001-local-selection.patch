@@ -1,0 +1,467 @@
+diff --git a/lib/TerminalDisplay.cpp b/lib/TerminalDisplay.cpp
+index d6c1edf..c0146a5 100644
+--- a/lib/TerminalDisplay.cpp
++++ b/lib/TerminalDisplay.cpp
+@@ -385,7 +385,7 @@ TerminalDisplay::TerminalDisplay(QQuickItem *parent)
+ ,_terminalSizeHint(false)
+ ,_terminalSizeStartup(true)
+ ,_bidiEnabled(true)
+-,_mouseMarks(false)
++,_applicationMouseRequested(false)
+ ,_disabledBracketedPasteMode(false)
+ ,_actSel(0)
+ ,_wordSelectionMode(false)
+@@ -1405,6 +1405,7 @@ void TerminalDisplay::setBlinkingTextEnabled(bool blink)
+ 
+ void TerminalDisplay::focusOutEvent(QFocusEvent*)
+ {
++    cancelMouseGesture();
+     // trigger a repaint of the cursor so that it is both visible (in case
+     // it was hidden during blinking)
+     // and drawn in a focused out state
+@@ -2231,17 +2232,75 @@ void TerminalDisplay::setScrollBarPosition(QTermWidget::ScrollBarPosition positi
+   update();
+ }
+ 
++static int mouseButtonCode(Qt::MouseButton button)
++{
++    switch (button) {
++    case Qt::LeftButton: return 0;
++    case Qt::MiddleButton: return 1;
++    case Qt::RightButton: return 2;
++    default: return 3;
++    }
++}
++
++bool TerminalDisplay::shouldForwardMouse(int modifiers) const
++{
++    if (_remoteMouseButtons)
++        return true;
++    if (_localMouseButtons)
++        return false;
++    return _applicationMouseRequested && !_forceLocalSelection && !(modifiers & Qt::ShiftModifier);
++}
++
++void TerminalDisplay::reportMouse(int button, const QPointF &position, int eventType)
++{
++    int line, column;
++    getCharacterPosition(position, line, column);
++    _lastMouseCell = QPoint(column + 1, line + 1 + _scrollBar->value() - _scrollBar->maximum());
++    emit mouseSignal(button, _lastMouseCell.x(), _lastMouseCell.y(), eventType);
++}
++
++bool TerminalDisplay::beginMouseGesture(const QMouseEvent *event)
++{
++    const auto button = event->button();
++    if (mouseButtonCode(button) == 3)
++        return false;
++    if (shouldForwardMouse(event->modifiers())) {
++        if (!_remoteMouseButtons.testFlag(button)) {
++            _remoteMouseButtons |= button;
++            reportMouse(mouseButtonCode(button), event->position(), 0);
++        }
++        _possibleTripleClick = false;
++        return false;
++    }
++    _localMouseButtons |= button;
++    return true;
++}
++
++void TerminalDisplay::cancelMouseGesture()
++{
++    const auto remoteButtons = _remoteMouseButtons;
++    _remoteMouseButtons = {};
++    _localMouseButtons = {};
++    for (auto button : {Qt::LeftButton, Qt::MiddleButton, Qt::RightButton}) {
++        if (remoteButtons.testFlag(button))
++            emit mouseSignal(mouseButtonCode(button), _lastMouseCell.x(), _lastMouseCell.y(), 2);
++    }
++    _possibleTripleClick = false;
++    _actSel = 0;
++    dragInfo.state = diNone;
++    emit isBusySelecting(false);
++}
++
+ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+ {
+-  if ( _possibleTripleClick && (ev->button()==Qt::LeftButton) ) {
++  if (!_screenWindow || !contentsRect().contains(ev->pos()) || !beginMouseGesture(ev))
++    return;
++
++  if (_possibleTripleClick && ev->button() == Qt::LeftButton) {
+     mouseTripleClickEvent(ev);
+     return;
+   }
+ 
+-  if ( !contentsRect().contains(ev->pos()) ) return;
+-
+-  if ( !_screenWindow ) return;
+-
+   int charLine;
+   int charColumn;
+   getCharacterPosition(ev->pos(),charLine,charColumn);
+@@ -2274,20 +2333,10 @@ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+       _preserveLineBreaks = !( ( ev->modifiers() & Qt::ControlModifier ) && !(ev->modifiers() & Qt::AltModifier) );
+       _columnSelectionMode = (ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier);
+ 
+-      if (_mouseMarks || (ev->modifiers() & Qt::ShiftModifier))
+-      {
+-         _screenWindow->clearSelection();
+-
+-        //emit clearSelectionSignal();
+-        pos.ry() += _scrollBar->value();
+-        _iPntSel = _pntSel = pos;
+-        _actSel = 1; // left mouse button pressed but nothing selected yet.
+-
+-      }
+-      else
+-      {
+-        emit mouseSignal( 0, charColumn + 1, charLine + 1 +_scrollBar->value() -_scrollBar->maximum() , 0);
+-      }
++      _screenWindow->clearSelection();
++      pos.ry() += _scrollBar->value();
++      _iPntSel = _pntSel = pos;
++      _actSel = 1; // left mouse button pressed but nothing selected yet.
+ 
+       Filter::HotSpot *spot = _filterChain->hotSpotAt(charLine, charColumn);
+       if (spot && spot->type() == Filter::HotSpot::Link)
+@@ -2296,17 +2345,11 @@ void TerminalDisplay::mousePressEvent(QMouseEvent* ev)
+   }
+   else if ( ev->button() == Qt::MiddleButton )
+   {
+-    if ( _mouseMarks || (ev->modifiers() & Qt::ShiftModifier) )
+-      emitSelection(true,ev->modifiers() & Qt::ControlModifier);
+-    else
+-      emit mouseSignal( 1, charColumn +1, charLine +1 +_scrollBar->value() -_scrollBar->maximum() , 0);
++    emitSelection(true, ev->modifiers() & Qt::ControlModifier);
+   }
+-  else if ( ev->button() == Qt::RightButton )
++  else if (ev->button() == Qt::RightButton)
+   {
+-    if (_mouseMarks || (ev->modifiers() & Qt::ShiftModifier))
+-        emit configureRequest(ev->pos());
+-    else
+-        emit mouseSignal( 2, charColumn +1, charLine +1 +_scrollBar->value() -_scrollBar->maximum() , 0);
++    emit configureRequest(ev->pos());
+   }
+ }
+ 
+@@ -2420,30 +2463,18 @@ void TerminalDisplay::mouseMoveEvent(QMouseEvent* ev)
+         _mouseOverHotspotArea = QRegion();
+   }
+ 
+-  // for auto-hiding the cursor, we need mouseTracking
+-  if (ev->buttons() == Qt::NoButton ) return;
+-
+-  // if the terminal is interested in mouse movements
+-  // then emit a mouse movement signal, unless the shift
+-  // key is being held down, which overrides this.
+-  if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-  {
+-    int button = 3;
+-    if (ev->buttons() & Qt::LeftButton)
+-        button = 0;
+-    if (ev->buttons() & Qt::MiddleButton)
+-        button = 1;
+-    if (ev->buttons() & Qt::RightButton)
+-        button = 2;
+-
+-
+-        emit mouseSignal( button,
+-                        charColumn + 1,
+-                        charLine + 1 +_scrollBar->value() -_scrollBar->maximum(),
+-             1 );
+-
++  if (shouldForwardMouse(ev->modifiers())) {
++    const auto held = ev->buttons() & _remoteMouseButtons;
++    if (held || (!ev->buttons() && !_remoteMouseButtons)) {
++        const auto button = held.testFlag(Qt::LeftButton) ? Qt::LeftButton
++                          : held.testFlag(Qt::MiddleButton) ? Qt::MiddleButton
++                          : held.testFlag(Qt::RightButton) ? Qt::RightButton : Qt::NoButton;
++        reportMouse(mouseButtonCode(button), ev->position(), 1);
++    }
+     return;
+   }
++  if (!(ev->buttons() & _localMouseButtons & Qt::LeftButton))
++    return;
+ 
+   if (dragInfo.state == diPending)
+   {
+@@ -2688,53 +2719,29 @@ void TerminalDisplay::extendSelection( const QPoint& position )
+ 
+ void TerminalDisplay::mouseReleaseEvent(QMouseEvent* ev)
+ {
+-    if ( !_screenWindow )
++    const auto button = ev->button();
++    if (_remoteMouseButtons.testFlag(button)) {
++        _remoteMouseButtons &= ~Qt::MouseButtons(button);
++        if (_screenWindow)
++            reportMouse(mouseButtonCode(button), ev->position(), 2);
+         return;
+-
+-    int charLine;
+-    int charColumn;
+-    getCharacterPosition(ev->pos(),charLine,charColumn);
+-
+-  if ( ev->button() == Qt::LeftButton)
+-  {
+-    emit isBusySelecting(false);
+-    if(dragInfo.state == diPending)
+-    {
+-      // We had a drag event pending but never confirmed.  Kill selection
+-       _screenWindow->clearSelection();
+-      //emit clearSelectionSignal();
+     }
+-    else
+-    {
+-      if ( _actSel > 1 )
+-      {
+-          setSelection(  _screenWindow->selectedText(_preserveLineBreaks)  );
+-      }
+-
+-      _actSel = 0;
+-
+-      //FIXME: emits a release event even if the mouse is
+-      //       outside the range. The procedure used in `mouseMoveEvent'
+-      //       applies here, too.
++    if (!_localMouseButtons.testFlag(button))
++        return;
++    _localMouseButtons &= ~Qt::MouseButtons(button);
++    if (button != Qt::LeftButton || !_screenWindow)
++        return;
+ 
+-      if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-        emit mouseSignal( 0,
+-                        charColumn + 1,
+-                        charLine + 1 +_scrollBar->value() -_scrollBar->maximum() , 2);
+-    }
++    emit isBusySelecting(false);
++    if (dragInfo.state == diPending) {
++        _screenWindow->clearSelection();
++    } else if (_actSel > 1) {
++        setSelection(_screenWindow->selectedText(_preserveLineBreaks));
++        if (_copyOnSelect)
++            copyClipboard();
++    }
++    _actSel = 0;
+     dragInfo.state = diNone;
+-  }
+-
+-
+-  if ( !_mouseMarks &&
+-       ((ev->button() == Qt::RightButton && !(ev->modifiers() & Qt::ShiftModifier))
+-                        || ev->button() == Qt::MiddleButton) )
+-  {
+-    emit mouseSignal( ev->button() == Qt::MiddleButton ? 1 : 2,
+-                      charColumn + 1,
+-                      charLine + 1 +_scrollBar->value() -_scrollBar->maximum() ,
+-                      2);
+-  }
+ }
+ 
+ void TerminalDisplay::getCharacterPosition(const QPointF& widgetPoint,int& line,int& column) const
+@@ -2785,8 +2792,9 @@ void TerminalDisplay::updateLineProperties()
+ 
+ void TerminalDisplay::mouseDoubleClickEvent(QMouseEvent* ev)
+ {
+-  if ( ev->button() != Qt::LeftButton) return;
+-  if ( !_screenWindow ) return;
++  if (ev->button() != Qt::LeftButton || !_screenWindow ||
++      !contentsRect().contains(ev->pos()) || !beginMouseGesture(ev))
++      return;
+ 
+   int charLine = 0;
+   int charColumn = 0;
+@@ -2795,18 +2803,6 @@ void TerminalDisplay::mouseDoubleClickEvent(QMouseEvent* ev)
+ 
+   QPoint pos(charColumn,charLine);
+ 
+-  // pass on double click as two clicks.
+-  if (!_mouseMarks && !(ev->modifiers() & Qt::ShiftModifier))
+-  {
+-    // Send just _ONE_ click event, since the first click of the double click
+-    // was already sent by the click handler
+-    emit mouseSignal( 0,
+-                      pos.x()+1,
+-                      pos.y()+1 +_scrollBar->value() -_scrollBar->maximum(),
+-                      0 ); // left button
+-    return;
+-  }
+-
+   _screenWindow->clearSelection();
+   QPoint bgnSel = pos;
+   QPoint endSel = pos;
+@@ -2881,47 +2877,10 @@ void TerminalDisplay::wheelEvent( QWheelEvent* ev )
+   if (ev->angleDelta().y() == 0)
+     return;
+ 
+-  // if the terminal program is not interested mouse events
+-  // then send the event to the scrollbar if the slider has room to move
+-  // or otherwise send simulated up / down key presses to the terminal program
+-  // for the benefit of programs such as 'less'
+-  if ( _mouseMarks )
+-  {
+-    bool canScroll = _scrollBar->maximum() > 0;
+-      if (canScroll)
+-        _scrollBar->handleEvent(ev);
+-    else
+-    {
+-        // assume that each Up / Down key event will cause the terminal application
+-        // to scroll by one line.
+-        //
+-        // to get a reasonable scrolling speed, scroll by one line for every 5 degrees
+-        // of mouse wheel rotation.  Mouse wheels typically move in steps of 15 degrees,
+-        // giving a scroll of 3 lines
+-        int key = ev->angleDelta().y() > 0 ? Qt::Key_Up : Qt::Key_Down;
+-
+-        // QWheelEvent::angleDelta().y() gives rotation in eighths of a degree
+-        int wheelDegrees = ev->angleDelta().y() / 8;
+-        int linesToScroll = abs(wheelDegrees) / 5;
+-
+-        QKeyEvent keyScrollEvent(QEvent::KeyPress,key,Qt::NoModifier);
+-
+-        for (int i=0;i<linesToScroll;i++)
+-            emit keyPressedSignal(&keyScrollEvent, false);
+-    }
+-  }
+-  else
+-  {
+-    // terminal program wants notification of mouse activity
+-
+-    int charLine;
+-    int charColumn;
+-    getCharacterPosition( ev->position() , charLine , charColumn );
+-
+-    emit mouseSignal( ev->angleDelta().y() > 0 ? 4 : 5,
+-                      charColumn + 1,
+-                      charLine + 1 +_scrollBar->value() -_scrollBar->maximum() ,
+-                      0);
++  if (_applicationMouseRequested && !_localScrollbackOnly && !(ev->modifiers() & Qt::ShiftModifier)) {
++    reportMouse(ev->angleDelta().y() > 0 ? 4 : 5, ev->position(), 0);
++  } else if (_scrollBar->maximum() > 0) {
++    _scrollBar->handleEvent(ev);
+   }
+ }
+ 
+@@ -3039,17 +2998,28 @@ void TerminalDisplay::setWordCharacters(const QString& wc)
+     _wordCharacters = wc;
+ }
+ 
+-void TerminalDisplay::setUsesMouse(bool on)
++void TerminalDisplay::setUsesMouse(bool localMarks)
+ {
+-    if (_mouseMarks != on) {
+-        _mouseMarks = on;
+-        setCursor( _mouseMarks ? Qt::IBeamCursor : Qt::ArrowCursor );
+-        emit usesMouseChanged();
+-    }
++    if (_applicationMouseRequested == !localMarks)
++        return;
++    _applicationMouseRequested = !localMarks;
++    setCursor(usesMouse() ? Qt::IBeamCursor : Qt::ArrowCursor);
++    emit usesMouseChanged();
+ }
++
+ bool TerminalDisplay::usesMouse() const
+ {
+-    return _mouseMarks;
++    return _forceLocalSelection || !_applicationMouseRequested;
++}
++
++void TerminalDisplay::setForceLocalSelection(bool enabled)
++{
++    if (_forceLocalSelection == enabled)
++        return;
++    _forceLocalSelection = enabled;
++    setCursor(usesMouse() ? Qt::IBeamCursor : Qt::ArrowCursor);
++    emit forceLocalSelectionChanged();
++    emit usesMouseChanged();
+ }
+ 
+ void TerminalDisplay::setBracketedPasteMode(bool on)
+diff --git a/lib/TerminalDisplay.h b/lib/TerminalDisplay.h
+index 6f10aef..8ac2d80 100644
+--- a/lib/TerminalDisplay.h
++++ b/lib/TerminalDisplay.h
+@@ -99,6 +99,9 @@ class KONSOLEPRIVATE_EXPORT TerminalDisplay : public QQuickPaintedItem
+    Q_PROPERTY(QSize terminalSize        READ getTerminalSize                      NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int lineSpacing           READ lineSpacing     WRITE setLineSpacing NOTIFY lineSpacingChanged      )
+    Q_PROPERTY(bool terminalUsesMouse    READ getUsesMouse                         NOTIFY usesMouseChanged        )
++   Q_PROPERTY(bool forceLocalSelection READ forceLocalSelection WRITE setForceLocalSelection NOTIFY forceLocalSelectionChanged)
++   Q_PROPERTY(bool localScrollbackOnly MEMBER _localScrollbackOnly)
++   Q_PROPERTY(bool copyOnSelect MEMBER _copyOnSelect)
+    Q_PROPERTY(int lines                 READ lines                                NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int columns               READ columns                              NOTIFY changedContentSizeSignal)
+    Q_PROPERTY(int scrollbarCurrentValue READ getScrollbarValue                    NOTIFY scrollbarParamsChanged  )
+@@ -616,6 +619,10 @@ public slots:
+     void simulateMousePress(int x, int y, int button, int buttons, int modifiers);
+     void simulateMouseRelease(int x, int y, int button, int buttons, int modifiers);
+     void simulateMouseDoubleClick(int x, int y, int button, int buttons, int modifiers);
++    Q_INVOKABLE bool shouldForwardMouse(int modifiers) const;
++    Q_INVOKABLE void cancelMouseGesture();
++    bool forceLocalSelection() const { return _forceLocalSelection; }
++    void setForceLocalSelection(bool enabled);
+ 
+ signals:
+ 
+@@ -664,6 +671,7 @@ signals:
+ 
+     void notifyBell(const QString& bell);
+     void usesMouseChanged();
++    void forceLocalSelectionChanged();
+ 
+     // QMLTermWidget
+     void sessionChanged();
+@@ -884,7 +892,15 @@ private:
+     bool _terminalSizeHint;
+     bool _terminalSizeStartup;
+     bool _bidiEnabled;
+-    bool _mouseMarks;
++    bool _applicationMouseRequested;
++    bool _forceLocalSelection = false;
++    bool _localScrollbackOnly = false;
++    bool _copyOnSelect = false;
++    Qt::MouseButtons _remoteMouseButtons;
++    Qt::MouseButtons _localMouseButtons;
++    QPoint _lastMouseCell;
++    bool beginMouseGesture(const QMouseEvent *event);
++    void reportMouse(int button, const QPointF &position, int eventType);
+     bool _bracketedPasteMode;
+     bool _disabledBracketedPasteMode;
+ 
+diff --git a/lib/Vt102Emulation.cpp b/lib/Vt102Emulation.cpp
+index be82181..9ea32cd 100644
+--- a/lib/Vt102Emulation.cpp
++++ b/lib/Vt102Emulation.cpp
+@@ -926,8 +926,11 @@ void Vt102Emulation::reportAnswerBack()
+ 
+ void Vt102Emulation::sendMouseEvent( int cb, int cx, int cy , int eventType )
+ {
+-    if (cx < 1 || cy < 1)
+-      return;
++    const bool tracksMotion = getMode(MODE_Mouse1002) || getMode(MODE_Mouse1003);
++    if (cx < 1 || cy < 1 || (!getMode(MODE_Mouse1000) && !tracksMotion))
++        return;
++    if (eventType == 1 && (!tracksMotion || (cb == 3 && !getMode(MODE_Mouse1003))))
++        return;
+ 
+     // With the exception of the 1006 mode, button release is encoded in cb.
+     // Note that if multiple extensions are enabled, the 1006 is used, so it's okay to check for only that.
+@@ -940,7 +943,7 @@ void Vt102Emulation::sendMouseEvent( int cb, int cx, int cy , int eventType )
+       cb += 0x3c;
+ 
+     //Mouse motion handling
+-    if ((getMode(MODE_Mouse1002) || getMode(MODE_Mouse1003)) && eventType == 1)
++    if (eventType == 1)
+       cb += 0x20; //add 32 to signify motion event
+ 
+     char command[40];
+@@ -1337,7 +1340,7 @@ void Vt102Emulation::resetMode(int m)
+     case MODE_Mouse1001 :
+     case MODE_Mouse1002 :
+     case MODE_Mouse1003 :
+-        emit programUsesMouseChanged(true);
++        emit programUsesMouseChanged(!getMode(MODE_Mouse1000) && !getMode(MODE_Mouse1002) && !getMode(MODE_Mouse1003));
+     break;
+ 
+     case MODE_BracketedPaste:

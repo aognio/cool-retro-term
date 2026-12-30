@@ -28,4 +28,8 @@ Menu {
     MenuItem {
         action: pasteAction
     }
+    MenuSeparator {}
+    MenuItem {
+        action: localSelectionAction
+    }
 }

@@ -112,6 +112,19 @@ ApplicationWindow {
         shortcut: appSettings.isMacOS ? StandardKey.Paste : "Ctrl+Shift+V"
     }
     Action {
+        id: localSelectionAction
+        text: qsTr("Local Selection Mode")
+        shortcut: appSettings.localSelectionShortcut
+        enabled: terminalWindow.active && terminalTabs.currentTerminal !== null
+        checkable: true
+        checked: terminalTabs.currentTerminal !== null && terminalTabs.currentTerminal.localSelectionMode
+        onTriggered: {
+            var terminal = terminalTabs.currentTerminal
+            if (terminal)
+                terminal.localSelectionMode = !terminal.localSelectionMode
+        }
+    }
+    Action {
         id: zoomIn
         text: qsTr("Zoom In")
         shortcut: StandardKey.ZoomIn

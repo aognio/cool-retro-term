@@ -22,6 +22,7 @@ APPDIR="$BUILD_DIR/AppDir"
 
 mkdir -p "$BUILD_DIR"
 rm -rf "$APPDIR"
+bash "$REPO_ROOT/scripts/apply-qmltermwidget-patches.sh"
 pushd "$BUILD_DIR"
 
 qmake "$REPO_ROOT/cool-retro-term.pro"

@@ -22,9 +22,15 @@ QT_BIN="${QT_DIR%/}/bin"
 
 mkdir -p "$BUILD_DIR"
 rm -f "$BUILD_DIR/${APP%.app}.dmg"
+bash "$REPO_ROOT/scripts/apply-qmltermwidget-patches.sh"
 pushd "$BUILD_DIR"
 
-"$QT_BIN/qmake" CONFIG+=release "$REPO_ROOT/cool-retro-term.pro"
+QMAKE_ARGS=(CONFIG+=release)
+if [[ $(uname -m) == arm64 ]]; then
+    # Qt 6.10's qyieldcpu.h needs this declaration with newer Apple Clang.
+    QMAKE_ARGS+=(QMAKE_APPLE_DEVICE_ARCHS=arm64 'QMAKE_CXXFLAGS+=-include arm_acle.h')
+fi
+"$QT_BIN/qmake" "${QMAKE_ARGS[@]}" "$REPO_ROOT/cool-retro-term.pro"
 make -j"$JOBS"
 
 PLUGIN_DST="$APP/Contents/PlugIns/qmltermwidget"

@@ -31,7 +31,8 @@ Item {
     readonly property TerminalProfile currentProfile: currentTab ? currentTab.profileState : null
     property alias currentIndex: tabBar.currentIndex
     readonly property int count: tabsModel.count
-    property size terminalSize: Qt.size(0, 0)
+    readonly property Item currentTerminal: stack.children.find(child => child instanceof TerminalContainer && child.isActive) ?? null
+    readonly property size terminalSize: currentTerminal ? currentTerminal.terminalSize : Qt.size(0, 0)
 
     function normalizeTitle(rawTitle) {
         if (rawTitle === undefined || rawTitle === null) {
@@ -146,13 +147,11 @@ Item {
             Repeater {
                 model: tabsModel
                 TerminalContainer {
-                    id: tabTerminal
                     required property int index
                     required property TerminalProfile profileState
                     terminalProfile: profileState
                     property bool shouldHaveFocus: terminalWindow.active && StackLayout.isCurrentItem
                     isActive: StackLayout.isCurrentItem
-                    onIsActiveChanged: updateTerminalSize()
                     onShouldHaveFocusChanged: {
                         if (shouldHaveFocus) {
                             activate()
@@ -162,12 +161,6 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onSessionFinished: tabsRoot.closeTab(index)
-                    onTerminalSizeChanged: updateTerminalSize()
-
-                    function updateTerminalSize() {
-                        if (tabTerminal.isActive)
-                            tabsRoot.terminalSize = tabTerminal.terminalSize
-                    }
                 }
             }
         }

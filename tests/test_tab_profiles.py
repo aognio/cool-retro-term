@@ -47,6 +47,10 @@ Item {
     property size terminalSize: Qt.size(80, 24)
     property size fontMetrics: Qt.size(8, 16)
     property bool terminalUsesMouse: false
+    property bool forceLocalSelection
+    property bool localScrollbackOnly
+    property bool copyOnSelect
+    function cancelMouseGesture() {}
     property int lineSpacing
     property bool antialiasText
     property bool smooth

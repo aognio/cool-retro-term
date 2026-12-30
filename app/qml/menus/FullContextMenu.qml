@@ -29,6 +29,9 @@ Menu {
         action: pasteAction
     }
     MenuItem {
+        action: localSelectionAction
+    }
+    MenuItem {
         action: showsettingsAction
     }
 
@@ -52,6 +55,9 @@ Menu {
         }
         MenuItem {
             action: pasteAction
+        }
+        MenuItem {
+            action: localSelectionAction
         }
         MenuSeparator {}
         MenuItem {

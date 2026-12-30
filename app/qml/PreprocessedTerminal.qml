@@ -42,6 +42,10 @@ Item{
     property alias title: ksession.title
     property alias kterminal: kterminal
     property bool isActive: false
+    property bool localSelectionMode: false
+
+    onIsActiveChanged: if (!isActive && kterminal) kterminal.cancelMouseGesture()
+    Component.onCompleted: localSelectionMode = appSettings.defaultLocalSelectionMode
 
     property size terminalSize: kterminal.terminalSize
     property size fontMetrics: kterminal.fontMetrics
@@ -117,6 +121,9 @@ Item{
 
         fullCursorHeight: true
         blinkingCursor: terminalProfile.blinkingCursor
+        forceLocalSelection: terminalContainer.localSelectionMode
+        localScrollbackOnly: appSettings.localScrollbackOnly
+        copyOnSelect: appSettings.copyOnSelect
 
         colorScheme: "cool-retro-term"
 
@@ -219,7 +226,9 @@ Item{
         property real frameSize: terminalProfile.frameSize * terminalWindow.normalizedWindowScale
 
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        hoverEnabled: true
         anchors.fill: parent
+        onCanceled: kterminal.cancelMouseGesture()
         cursorShape: kterminal.terminalUsesMouse ? Qt.ArrowCursor : Qt.IBeamCursor
         onWheel: function(wheel) {
             if (wheel.modifiers & Qt.ControlModifier) {
@@ -229,18 +238,20 @@ Item{
                 kterminal.simulateWheel(coord.x, coord.y, wheel.buttons, wheel.modifiers, wheel.angleDelta);
             }
         }
-        onDoubleClicked: function(mouse) {
-            var coord = correctDistortion(mouse.x, mouse.y);
-            kterminal.simulateMouseDoubleClick(coord.x, coord.y, mouse.button, mouse.buttons, mouse.modifiers);
-        }
-        onPressed: function(mouse) {
+        onDoubleClicked: function(mouse) { press(mouse, true) }
+        onPressed: function(mouse) { press(mouse, false) }
+
+        function press(mouse, doubleClick) {
             kterminal.forceActiveFocus()
-            if ((!kterminal.terminalUsesMouse || mouse.modifiers & Qt.ShiftModifier) && mouse.button == Qt.RightButton) {
-                contextmenu.popup();
-            } else {
-                var coord = correctDistortion(mouse.x, mouse.y);
-                kterminal.simulateMousePress(coord.x, coord.y, mouse.button, mouse.buttons, mouse.modifiers)
+            if (mouse.button === Qt.RightButton && !kterminal.shouldForwardMouse(mouse.modifiers)) {
+                contextmenu.popup()
+                return
             }
+            var coord = correctDistortion(mouse.x, mouse.y)
+            if (doubleClick && mouse.button === Qt.LeftButton)
+                kterminal.simulateMouseDoubleClick(coord.x, coord.y, mouse.button, mouse.buttons, mouse.modifiers)
+            else
+                kterminal.simulateMousePress(coord.x, coord.y, mouse.button, mouse.buttons, mouse.modifiers)
         }
         onReleased: function(mouse) {
             var coord = correctDistortion(mouse.x, mouse.y);

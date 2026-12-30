@@ -72,6 +72,40 @@ ColumnLayout {
     }
 
     GroupBox {
+        Layout.fillWidth: true
+        title: qsTr("Terminal Interaction")
+        padding: appSettings.defaultMargin
+
+        ColumnLayout {
+            anchors.fill: parent
+            CheckBox {
+                text: qsTr("Enable Local Selection Mode in new tabs")
+                checked: appSettings.defaultLocalSelectionMode
+                onClicked: appSettings.defaultLocalSelectionMode = checked
+            }
+            CheckBox {
+                text: qsTr("Always scroll local history with the mouse wheel")
+                checked: appSettings.localScrollbackOnly
+                onClicked: appSettings.localScrollbackOnly = checked
+            }
+            CheckBox {
+                text: qsTr("Copy text to the clipboard when selected")
+                checked: appSettings.copyOnSelect
+                onClicked: appSettings.copyOnSelect = checked
+            }
+            RowLayout {
+                Label { text: qsTr("Local Selection shortcut") }
+                TextField {
+                    Layout.fillWidth: true
+                    text: appSettings.localSelectionShortcut
+                    placeholderText: qsTr("Leave empty to disable")
+                    onEditingFinished: appSettings.localSelectionShortcut = text.trim()
+                }
+            }
+        }
+    }
+
+    GroupBox {
         title: qsTr("Performance")
         Layout.fillWidth: true
         Layout.fillHeight: true
