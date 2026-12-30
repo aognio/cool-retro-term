@@ -277,6 +277,42 @@ private slots:
         }
     }
 
+    void selectTextWhileRemoteReportsMouse()
+    {
+        Vt102Emulation emulation;
+        TerminalDisplay terminal;
+        terminal.setWidth(640);
+        terminal.setHeight(480);
+        terminal.setVTFont(QFont(QStringLiteral("Menlo")));
+        auto *screen = emulation.createWindow();
+        terminal.setScreenWindow(screen);
+        emulation.setImageSize(24, 80);
+        screen->setWindowLines(24);
+        terminal.setForceLocalSelection(true);
+        connect(&emulation, &Emulation::programUsesMouseChanged, &terminal, &TerminalDisplay::setUsesMouse);
+        QSignalSpy mouseReports(&terminal, &TerminalDisplay::mouseSignal);
+        const QByteArray contents("\033[?1003h\033[?1006hhello world");
+        emulation.receiveData(contents.constData(), contents.size());
+        QTest::qWait(30);
+        const QSize cell = terminal.property("fontMetrics").toSize();
+        const int x = 2 * cell.width();
+        const int y = cell.height() / 2;
+        terminal.simulateMouseDoubleClick(x, y, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        terminal.simulateMouseRelease(x, y, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCOMPARE(screen->selectedText(false), QStringLiteral("hello"));
+        terminal.simulateMousePress(x, y, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        terminal.simulateMouseRelease(x, y, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCOMPARE(screen->selectedText(false).trimmed(), QStringLiteral("hello world"));
+        terminal.cancelMouseGesture();
+        screen->clearSelection();
+        terminal.simulateMousePress(2, y, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        terminal.simulateMouseMove(5 * cell.width(), y, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        terminal.simulateMouseRelease(5 * cell.width(), y, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        terminal.copyClipboard();
+        QCOMPARE(QApplication::clipboard()->text().trimmed(), QStringLiteral("hello"));
+        QVERIFY(mouseReports.isEmpty());
+    }
+
     void copySelectedText()
     {
         Vt102Emulation emulation;
