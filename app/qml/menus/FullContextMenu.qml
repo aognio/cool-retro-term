@@ -37,11 +37,17 @@ Menu {
 
     Menu {
         title: qsTr("File")
-        MenuItem {
-            action: newWindowAction
+        SessionLaunchMenu {
+            defaultAction: newWindowAction
+            dialogParent: terminalWindow.contentItem
+            profileLibrary: appSettings
+            onProfileChosen: profile => appRoot.createWindowWithProfile(profile)
         }
-        MenuItem {
-            action: newTabAction
+        SessionLaunchMenu {
+            defaultAction: newTabAction
+            dialogParent: terminalWindow.contentItem
+            profileLibrary: appSettings
+            onProfileChosen: profile => terminalWindow.createTabWithProfile(profile)
         }
         MenuSeparator {}
         MenuItem {
@@ -84,12 +90,10 @@ Menu {
             model: appSettings.profilesList
             delegate: MenuItem {
                 text: model.text
-                onTriggered: {
-                    terminalWindow.applyProfile(obj_string)
-                }
+                onTriggered: terminalWindow.applySavedProfile(index)
             }
-            onObjectAdded: function(index, object) { profilesMenu.insertItem(index, object) }
-            onObjectRemoved: function(object) { profilesMenu.removeItem(object) }
+            onObjectAdded: (index, object) => profilesMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => profilesMenu.removeItem(object)
         }
     }
     Menu {

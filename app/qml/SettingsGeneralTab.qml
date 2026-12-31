@@ -27,13 +27,11 @@ ColumnLayout {
     required property TerminalProfile terminalProfile
 
     function loadProfile(index) {
-        if (index >= 0 && index < appSettings.profilesList.count)
-            terminalProfile.applyString(appSettings.profilesList.get(index).obj_string)
+        appSettings.loadSavedProfile(index, terminalProfile)
     }
 
     function setAsDefault(index) {
-        if (index >= 0 && index < appSettings.profilesList.count)
-            appSettings.defaultProfile.applyString(appSettings.profilesList.get(index).obj_string)
+        appSettings.loadSavedProfile(index, appSettings.defaultProfile)
     }
 
     function isDefaultProfile(index) {
@@ -111,14 +109,7 @@ ColumnLayout {
 
                     enabled: currentIndex >= 0 && !appSettings.profilesList.get(
                                  currentIndex).builtin
-                    onClicked: {
-                        appSettings.profilesList.remove(currentIndex)
-                        profilesView.selection.clear()
-
-                        // TODO This is a very ugly workaround. The view didn't update on Qt 5.3.2.
-                        profilesView.model = 0
-                        profilesView.model = appSettings.profilesList
-                    }
+                    onClicked: appSettings.removeCustomProfile(currentIndex)
                 }
                 Item {
                     // Spacing

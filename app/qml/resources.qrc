@@ -47,6 +47,7 @@
         <file>fonts/source-code-pro/SauceCodeProNerdFontMono-Regular.ttf</file>
         <file>TerminalFrame.qml</file>
         <file>menus/WindowMenu.qml</file>
+        <file>menus/SessionLaunchMenu.qml</file>
         <file>menus/FullContextMenu.qml</file>
         <file>menus/ShortContextMenu.qml</file>
         <file>../shaders/terminal_dynamic.vert.qsb</file>

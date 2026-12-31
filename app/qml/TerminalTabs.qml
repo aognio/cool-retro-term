@@ -25,6 +25,7 @@ import QtQml.Models
 Item {
     id: tabsRoot
 
+    property var initialProfile: null
     readonly property int innerPadding: 6
     readonly property var currentTab: currentIndex >= 0 && currentIndex < tabsModel.count ? tabsModel.get(currentIndex) : null
     readonly property string currentTitle: currentTab && currentTab.title ? currentTab.title : "cool-retro-term"
@@ -44,18 +45,24 @@ Item {
     function zoomCurrentTab(step) {
         if (!currentProfile)
             return
+        var profileDefaultScaling = appSettings.fontScaling * currentProfile.profileFontScale
         var scaling = Math.max(appSettings.minimumFontScaling,
                                Math.min(currentProfile.fontScaling + step, appSettings.maximumFontScaling))
-        currentProfile.fontZoomOffset = scaling - appSettings.fontScaling
+        currentProfile.fontZoomOffset = scaling - profileDefaultScaling
     }
 
-    function addTab() {
+    function addTab(savedProfile = null) {
         var profile = profileFactory.createObject(tabsRoot)
         if (!profile)
             return
-        profile.apply(appSettings.defaultProfile.snapshot())
+        if (savedProfile)
+            profile.applyString(savedProfile.settings)
+        else
+            profile.apply(appSettings.defaultProfile.snapshot())
         tabsModel.append({ title: "", profileState: profile })
         tabBar.currentIndex = tabsModel.count - 1
+        if (savedProfile)
+            appSettings.recordProfileUse(savedProfile.id)
     }
 
     function closeTab(index) {
@@ -81,11 +88,12 @@ Item {
         id: profileFactory
         TerminalProfile {
             fontScaling: Math.max(appSettings.minimumFontScaling,
-                                  Math.min(appSettings.fontScaling + fontZoomOffset, appSettings.maximumFontScaling))
+                                  Math.min(appSettings.fontScaling * profileFontScale + fontZoomOffset,
+                                           appSettings.maximumFontScaling))
         }
     }
 
-    Component.onCompleted: addTab()
+    Component.onCompleted: addTab(initialProfile)
 
     ColumnLayout {
         anchors.fill: parent

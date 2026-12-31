@@ -38,6 +38,10 @@ QtObject {
 
     // GENERAL SETTINGS ///////////////////////////////////////////////////////
     property bool showMenubar: false
+    readonly property int maximumProfileMenuLimit: 50
+    property int profileMenuLimit: 20
+    property var recentProfileIds: []
+    property int nextCustomProfileId: 1
 
     property bool showTerminalSize: true
     property real windowScaling: 1.0
@@ -57,7 +61,7 @@ QtObject {
     property int osc52MaxKiB: 1024
     property string localSelectionShortcut: isMacOS ? "Meta+Shift+M" : "Ctrl+Shift+M"
 
-    // New tabs copy this startup default; interactive edits never mutate it.
+    // Default launches copy this profile; interactive edits never mutate it.
     readonly property TerminalProfile defaultProfile: TerminalProfile {}
 
     signal initializedSettings
@@ -84,6 +88,8 @@ QtObject {
             "showTerminalSize": showTerminalSize,
             "fontScaling": fontScaling,
             "showMenubar": showMenubar,
+            "profileMenuLimit": profileMenuLimit,
+            "recentProfileIds": recentProfileIds,
             "bloomQuality": bloomQuality,
             "burnInQuality": burnInQuality,
             "useCustomCommand": useCustomCommand,
@@ -139,6 +145,10 @@ QtObject {
         fontScaling = settings.fontScaling !== undefined ? settings.fontScaling : fontScaling
 
         showMenubar = settings.showMenubar !== undefined ? settings.showMenubar : showMenubar
+        if (Number.isInteger(settings.profileMenuLimit))
+            profileMenuLimit = Math.max(1, Math.min(maximumProfileMenuLimit, settings.profileMenuLimit))
+        if (Array.isArray(settings.recentProfileIds))
+            recentProfileIds = settings.recentProfileIds.filter(id => typeof id === "string")
 
         bloomQuality = settings.bloomQuality !== undefined ? settings.bloomQuality : bloomQuality
         burnInQuality = settings.burnInQuality
@@ -169,13 +179,18 @@ QtObject {
 
     function loadCustomProfilesString(customProfilesString) {
         var customProfiles = JSON.parse(customProfilesString)
+        // Reserve existing IDs before assigning any to profiles saved by older versions.
+        for (var saved of customProfiles) {
+            if (Number.isInteger(saved.customId))
+                nextCustomProfileId = Math.max(nextCustomProfileId, saved.customId + 1)
+        }
         for (var i = 0; i < customProfiles.length; i++) {
             var profile = customProfiles[i]
 
             if (verbose)
                 console.log("Loading custom profile: " + stringify(profile))
 
-            profilesList.append(profile)
+            appendCustomProfile(profile.text, profile.obj_string, profile.customId)
         }
     }
 
@@ -188,18 +203,70 @@ QtObject {
             customProfiles.push({
                                     "text": profile.text,
                                     "obj_string": profile.obj_string,
-                                    "builtin": false
+                                    "builtin": false,
+                                    "customId": profile.customId
                                 })
         }
         return stringify(customProfiles)
     }
 
-    function appendCustomProfile(name, profileString) {
+    function appendCustomProfile(name, profileString, customId) {
+        if (!Number.isInteger(customId))
+            customId = nextCustomProfileId++
         profilesList.append({
                                 "text": name,
                                 "obj_string": profileString,
-                                "builtin": false
+                                "builtin": false,
+                                "customId": customId
                             })
+    }
+
+    function removeCustomProfile(index) {
+        if (index < 0 || index >= profilesList.count || profilesList.get(index).builtin)
+            return
+        var id = profileIdAt(index)
+        profilesList.remove(index)
+        recentProfileIds = recentProfileIds.filter(recentId => recentId !== id)
+    }
+
+    function profileIdAt(index) {
+        var profile = profilesList.get(index)
+        return profile.builtin ? "builtin:" + profile.text : "custom:" + profile.customId
+    }
+
+    // These copies survive ListModel changes and keep duplicate names independently selectable.
+    readonly property var savedProfiles: {
+        var entries = []
+        for (var i = 0; i < profilesList.count; ++i) {
+            var profile = profilesList.get(i)
+            entries.push({ id: profileIdAt(i), name: profile.text, settings: profile.obj_string })
+        }
+        return entries
+    }
+
+    readonly property var launchProfiles: {
+        var remaining = new Map(savedProfiles.map(profile => [profile.id, profile]))
+        var ordered = []
+        for (var id of recentProfileIds) {
+            if (remaining.has(id)) {
+                ordered.push(remaining.get(id))
+                remaining.delete(id)
+            }
+        }
+        // Unused profiles fill spare slots in library order, including on first run.
+        return ordered.concat(Array.from(remaining.values())).slice(0, profileMenuLimit)
+    }
+
+    function recordProfileUse(id) {
+        if (recentProfileIds[0] !== id)
+            recentProfileIds = [id].concat(recentProfileIds.filter(recentId => recentId !== id))
+    }
+
+    function loadSavedProfile(index, target) {
+        if (!target || index < 0 || index >= profilesList.count)
+            return
+        target.applyString(profilesList.get(index).obj_string)
+        recordProfileUse(profileIdAt(index))
     }
 
     // PROFILES ///////////////////////////////////////////////////////////////
@@ -760,7 +827,7 @@ QtObject {
         if (profileArgPosition !== -1) {
             var profileIndex = getProfileIndexByName(args[profileArgPosition + 1])
             if (profileIndex !== -1) {
-                defaultProfile.applyString(profilesList.get(profileIndex).obj_string)
+                loadSavedProfile(profileIndex, defaultProfile)
             } else {
                 console.log("Warning: selected profile is not valid; ignoring it")
             }

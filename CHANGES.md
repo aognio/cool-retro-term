@@ -7,7 +7,7 @@ This file summarizes changes made in the `wip` fork since the upstream baseline 
 - Scope terminal profiles and their appearance settings to individual tabs; changing one tab no longer changes the others. New tabs start from the configured default profile.
 - Add 12 modern Terminal.app and GNOME-inspired presets, with CRT effects disabled by default and more varied foreground/background colors.
 - Add Preferences and Profiles-menu actions to make the current or selected profile the default for newly created tabs.
-- Add ⌘⇧D on macOS and Ctrl+Shift+D on Linux to set the current tab's profile as the default, with a transient in-window confirmation message.
+- Add ⌘⇧D on macOS and Ctrl+Shift+D on Linux to set the current tab's profile as the default, and ⌘⇧F / Ctrl+Shift+F to save its current font size as a profile default. Both actions show transient in-window confirmation messages.
 - Preserve terminal-provided ANSI colors in modern profiles while applying profile colors to the default foreground and background.
 - Start terminal sessions in the user's home directory by default. `--workdir` can supply a different initial directory.
 

@@ -26,8 +26,18 @@ MenuBar {
 
     Menu {
         title: qsTr("File")
-        MenuItem { action: newWindowAction }
-        MenuItem { action: newTabAction }
+        SessionLaunchMenu {
+            defaultAction: newWindowAction
+            dialogParent: terminalWindow.contentItem
+            profileLibrary: appSettings
+            onProfileChosen: profile => appRoot.createWindowWithProfile(profile)
+        }
+        SessionLaunchMenu {
+            defaultAction: newTabAction
+            dialogParent: terminalWindow.contentItem
+            profileLibrary: appSettings
+            onProfileChosen: profile => terminalWindow.createTabWithProfile(profile)
+        }
         MenuItem { action: closeTabAction }
         MenuSeparator { }
         MenuItem { action: quitAction }
@@ -59,15 +69,14 @@ MenuBar {
             model: appSettings.profilesList
             delegate: MenuItem {
                 text: model.text
-                onTriggered: {
-                    terminalWindow.applyProfile(obj_string)
-                }
+                onTriggered: terminalWindow.applySavedProfile(index)
             }
-            onObjectAdded: function(index, object) { profilesMenu.insertItem(index, object) }
-            onObjectRemoved: function(object) { profilesMenu.removeItem(object) }
+            onObjectAdded: (index, object) => profilesMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => profilesMenu.removeItem(object)
         }
         MenuSeparator { }
         MenuItem { action: setDefaultProfileAction }
+        MenuItem { action: setProfileFontSizeAction }
     }
     Menu {
         title: qsTr("Help")

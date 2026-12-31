@@ -50,6 +50,7 @@ QtObject {
     readonly property int system_fonts: 1
 
     readonly property real baseFontScaling: 0.75
+    property real profileFontScale: 1.0
     property real fontZoomOffset: 0.0 // Session-local; never stored in a profile.
     property real fontScaling: 1.0
     readonly property real totalFontScaling: baseFontScaling * fontScaling
@@ -77,6 +78,7 @@ QtObject {
         rasterization: "rasterization", jitter: "jitter", rgbShift: "rgbShift",
         brightness: "brightness", contrast: "contrast", ambientLight: "ambientLight", windowOpacity: "windowOpacity",
         fontSource: "fontSource", fontName: "fontName", fontWidth: "fontWidth", lineSpacing: "lineSpacing",
+        profileFontScale: "profileFontScale",
         margin: "_margin", blinkingCursor: "blinkingCursor", frameSize: "_frameSize",
         screenRadius: "_screenRadius", frameColor: "_frameColor", frameShininess: "_frameShininess"
     })
@@ -104,6 +106,9 @@ QtObject {
     }
 
     function applyString(profileString) {
-        apply(JSON.parse(profileString))
+        var settings = JSON.parse(profileString)
+        if (settings.profileFontScale === undefined)
+            settings.profileFontScale = 1.0
+        apply(settings)
     }
 }

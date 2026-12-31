@@ -39,6 +39,7 @@ ApplicationWindow {
 
     visible: false
 
+    property var initialProfile: null
     property bool fullscreen: false
     property string flashMessageText: ""
     onFullscreenChanged: visibility = (fullscreen ? Window.FullScreen : Window.Windowed)
@@ -53,9 +54,12 @@ ApplicationWindow {
 
     property SettingsWindow settingsWindow: null
 
-    function applyProfile(profileString) {
-        if (terminalTabs.currentProfile)
-            terminalTabs.currentProfile.applyString(profileString)
+    function createTabWithProfile(savedProfile) {
+        terminalTabs.addTab(savedProfile)
+    }
+
+    function applySavedProfile(index) {
+        appSettings.loadSavedProfile(index, terminalTabs.currentProfile)
     }
 
     function showSettings() {
@@ -156,6 +160,18 @@ ApplicationWindow {
         }
     }
     Action {
+        id: setProfileFontSizeAction
+        text: qsTr("Set Current Font Size as Profile Default")
+        shortcut: appSettings.isMacOS ? "Meta+Shift+F" : "Ctrl+Shift+F"
+        enabled: terminalWindow.active && terminalTabs.currentProfile !== null
+        onTriggered: {
+            var profile = terminalTabs.currentProfile
+            profile.profileFontScale = profile.fontScaling / appSettings.fontScaling
+            profile.fontZoomOffset = 0
+            terminalWindow.showFlashMessage(qsTr("Font size saved for this profile"))
+        }
+    }
+    Action {
         id: showAboutAction
         text: qsTr("About")
         onTriggered: {
@@ -223,6 +239,7 @@ ApplicationWindow {
     }
     TerminalTabs {
         id: terminalTabs
+        initialProfile: terminalWindow.initialProfile
         width: parent.width
         height: (parent.height + Math.abs(y))
     }

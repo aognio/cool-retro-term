@@ -43,7 +43,11 @@ QtObject {
     property ListModel windowsModel: ListModel { }
 
     function createWindow() {
-        var window = windowComponent.createObject(null)
+        createWindowWithProfile(null)
+    }
+
+    function createWindowWithProfile(savedProfile) {
+        var window = windowComponent.createObject(null, { initialProfile: savedProfile })
         if (!window)
             return
 

@@ -68,6 +68,17 @@ ColumnLayout {
                 checked: appSettings.showMenubar
                 onCheckedChanged: appSettings.showMenubar = checked
             }
+            RowLayout {
+                Label { text: qsTr("Profiles in New Window and New Tab menus") }
+                SpinBox {
+                    from: 1
+                    to: appSettings.maximumProfileMenuLimit
+                    editable: true
+                    value: appSettings.profileMenuLimit
+                    onValueModified: appSettings.profileMenuLimit = value
+                    Accessible.name: qsTr("Profiles in New Window and New Tab menus")
+                }
+            }
         }
     }
 

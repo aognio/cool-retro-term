@@ -128,7 +128,7 @@ Item { property Item terminal }''',
     flush()
     assert evaluate('''(() => {
         const assert = (ok, msg) => { if (!ok) throw Error(msg) }
-        const profile = name => appSettings.profilesList.get(appSettings.getProfileIndexByName(name)).obj_string
+        const profileIndex = name => appSettings.getProfileIndexByName(name)
         const w1 = windowsModel.get(0).window
         const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
         const a = tabs(w1)
@@ -141,7 +141,7 @@ Item { property Item terminal }''',
         const b1 = b.currentProfile
         w1.showSettings()
         assert(w1.settingsWindow.terminalProfile === a2, 'settings target the current tab')
-        w1.applyProfile(profile('GNOME Solarized Dark'))
+        w1.applySavedProfile(profileIndex('GNOME Solarized Dark'))
         assert(a2._backgroundColor === '#002b36' && a2.burnIn === 0 && a2.rasterization === 4, 'new profile applied to active tab')
         assert(a2.fontName === 'JETBRAINS_MONO', 'font manager received the profile')
         assert(a2.snapshot().preserveTerminalColors && !b1.preserveTerminalColors,
@@ -150,14 +150,14 @@ Item { property Item terminal }''',
             .find(item => item.terminalProfile === a2)
         assert(shader && shader.backgroundColor.toString() === '#002b36', 'active renderer uses the tab profile')
         const terminal = shader.children.find(item => item.mainTerminal !== undefined).mainTerminal
-        assert(terminal.defaultForegroundColor.toString() === '#839496' &&
+        assert(terminal.defaultForegroundColor.toString() === '#93d7c8' &&
                terminal.defaultBackgroundColor.toString() === '#002b36', 'native default colors match the profile')
         assert(shader.chromaColor < 0 && shader.dynamicFragmentPath().endsWith('_chroma1.frag.qsb'),
                'modern profile uses the native color path, even at zero phosphor chroma')
-        w1.applyProfile(profile('Monochrome Green'))
+        w1.applySavedProfile(profileIndex('Monochrome Green'))
         assert(!a2.preserveTerminalColors && terminal.defaultForegroundColor.toString() === '#ffffff' &&
                terminal.defaultBackgroundColor.toString() === '#000000', 'retro profiles restore phosphor tint')
-        w1.applyProfile(profile('GNOME Solarized Dark'))
+        w1.applySavedProfile(profileIndex('GNOME Solarized Dark'))
         assert(shader.renderingActive && shader.localSelectionMode, 'active tab renders and defaults to local selection')
         shader.localSelectionMode = false
         assert(JSON.stringify(b1.snapshot()) === initial, 'another window did not change')
@@ -170,10 +170,10 @@ Item { property Item terminal }''',
         assert(w2.settingsWindow.terminalProfile === b1 && w1.settingsWindow.terminalProfile === a1, 'settings are bound to the originating window')
         assert(JSON.stringify(a1.snapshot()) === initial, 'another tab did not change')
         assert(a1.fontManager !== a2.fontManager, 'different tabs have different font managers')
-        w2.applyProfile('{"fontColor":"#112233","fontWidth":1.15,"brightness":0.75}')
+        b.currentProfile.applyString('{"fontColor":"#112233","fontWidth":1.15,"brightness":0.75}')
         assert(b1.fontWidth === 1.15 && b1._fontColor === '#112233' && b1.brightness === 0.75 && b1.burnIn === a1.burnIn, 'partial profile preserves unrelated settings')
-        w1.applyProfile('{"fontColor":"#445566"}')
-        assert(a1._fontColor === '#445566' && b1._fontColor === '#112233' && a2._fontColor === '#839496', 'tab switching routes to the new target')
+        a.currentProfile.applyString('{"fontColor":"#445566"}')
+        assert(a1._fontColor === '#445566' && b1._fontColor === '#112233' && a2._fontColor === '#93d7c8', 'tab switching routes to the new target')
         a.addTab()
         assert(JSON.stringify(a.currentProfile.snapshot()) === initial, 'new tab still uses unchanged default')
         return true
@@ -218,5 +218,82 @@ Item { property Item terminal }''',
     QTest.keySequence(w2, zoom_out)
     assert abs(scaling(1) - (baseline - 0.05)) < 1e-9
     assert abs(scaling(0) - (baseline + 0.05)) < 1e-9, 'the previously focused window keeps its zoom'
+    assert evaluate('''(() => {
+        const assert = (ok, msg) => { if (!ok) throw Error(msg) }
+        const w1 = windowsModel.get(0).window
+        const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
+        const file = w1.menuBar.menuAt(0)
+        const newWindow = file.menuAt(0)
+        const newTab = file.menuAt(1)
+        const defaultState = JSON.stringify(appSettings.defaultProfile.snapshot())
+        assert(newWindow.title === 'New Window' && newTab.title === 'New Tab', 'File has both launch submenus')
+        assert(newTab.itemAt(0).text === 'Default' && newTab.itemAt(0).action.shortcut,
+               'Default retains the new-tab shortcut')
+        assert(appSettings.profileMenuLimit === 20 && appSettings.launchProfiles.length === 20,
+               'the first-run list fills the default limit from the profile library')
+
+        // Migrate an old profile and distinguish two custom profiles with the same name.
+        appSettings.loadCustomProfilesString(JSON.stringify([
+            { text: 'Duplicate', obj_string: JSON.stringify({ fontColor: '#123456' }) }
+        ]))
+        appSettings.appendCustomProfile('Duplicate', '{"fontColor":"#654321","profileFontScale":1.2}')
+        const [first, second] = appSettings.savedProfiles.filter(profile => profile.name === 'Duplicate')
+        assert(first.id !== second.id, 'duplicate profile names have independent IDs')
+        appSettings.profileMenuLimit = 2
+        appSettings.loadSavedProfile(appSettings.savedProfiles.length - 2, tabs(w1).currentProfile)
+        appSettings.loadSavedProfile(appSettings.savedProfiles.length - 1, tabs(w1).currentProfile)
+        assert(newTab.itemAt(2).profile.id === second.id && newTab.itemAt(3).profile.id === first.id,
+               'the menus use the configured cap and most recent ordering')
+        assert(newTab.itemAt(5).text === 'More Profiles…', 'the overflow picker is available')
+
+        const before = tabs(w1).count
+        newTab.itemAt(3).triggered()
+        assert(tabs(w1).count === before + 1 && tabs(w1).currentProfile._fontColor === '#123456',
+               'direct entry starts a tab with the chosen profile')
+        assert(tabs(w1).currentProfile.fontZoomOffset === 0, 'named launch does not copy zoom')
+        assert(newWindow.itemAt(2).profile.id === first.id, 'recent use is shared between menus')
+        newWindow.itemAt(3).triggered()
+        const namedWindow = windowsModel.get(2).window
+        assert(tabs(namedWindow).count === 1 && tabs(namedWindow).currentProfile._fontColor === '#654321',
+               'direct entry starts a window with exactly one tab and the chosen profile')
+        assert(tabs(namedWindow).currentProfile.profileFontScale === 1.2, 'named launch preserves profile font scale')
+        assert(JSON.stringify(appSettings.defaultProfile.snapshot()) === defaultState, 'named launches do not change the default')
+
+        const settings = appSettings.composeSettingsString()
+        const custom = appSettings.composeCustomProfilesString()
+        appSettings.removeCustomProfile(appSettings.savedProfiles.length - 1)
+        assert(!appSettings.launchProfiles.some(profile => profile.id === second.id), 'deleted profiles leave the menus')
+        appSettings.removeCustomProfile(appSettings.savedProfiles.length - 1)
+        appSettings.loadCustomProfilesString(custom)
+        appSettings.loadSettingsString(settings)
+        assert(appSettings.profileMenuLimit === 2 && appSettings.launchProfiles[0].id === second.id &&
+               appSettings.launchProfiles[1].id === first.id, 'menu limit and recent IDs survive serialization')
+        return true
+    })()''')
+    flush()
+    w1.requestActivate()
+    flush()
+    tabs_path = 'windowsModel.get(0).window.contentItem.children.find(item => item.addTab !== undefined)'
+    count = evaluate(tabs_path + '.count')
+    new_tab_shortcut = evaluate('windowsModel.get(0).window.menuBar.menuAt(0).menuAt(1).itemAt(0).action.shortcut')
+    QTest.keySequence(w1, QKeySequence(new_tab_shortcut))
+    flush()
+    assert evaluate(tabs_path + '.count') == count + 1, 'the shortcut opens a default tab'
+    assert evaluate('JSON.stringify(' + tabs_path + '.currentProfile.snapshot()) === JSON.stringify(appSettings.defaultProfile.snapshot())')
+    new_window_shortcut = evaluate('windowsModel.get(0).window.menuBar.menuAt(0).menuAt(0).itemAt(0).action.shortcut')
+    QTest.keySequence(w1, QKeySequence(new_window_shortcut))
+    flush()
+    assert evaluate('windowsModel.count') == 4, 'the shortcut opens a default window'
+    w1.requestActivate()
+    flush()
+    count = evaluate(tabs_path + '.count')
+    evaluate('windowsModel.get(0).window.menuBar.menuAt(0).menuAt(1).itemAt(5).triggered()')
+    flush()
+    for key in 'grass':
+        QTest.keySequence(w1, QKeySequence(key))
+    QTest.keySequence(w1, QKeySequence('Return'))
+    flush()
+    assert evaluate(tabs_path + '.count') == count + 1, 'search and Enter open a profile from overflow'
+    assert evaluate(tabs_path + '.currentProfile._backgroundColor') == '#13773d'
     assert not errors, errors
-    print('Verified profile, color, and keyboard zoom isolation across two Qt windows')
+    print('Verified profile isolation, keyboard shortcuts, and recent-profile launch menus')
