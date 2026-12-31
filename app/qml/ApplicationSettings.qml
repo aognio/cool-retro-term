@@ -720,19 +720,19 @@ QtObject {
 
     function loadModernProfiles() {
         // Foreground/background adaptations, not ANSI palette imports.
-        appendModernProfile("Terminal.app Basic", "#000000", "#ffffff")
+        appendModernProfile("Terminal.app Basic", "#17324d", "#f4f8fc")
         appendModernProfile("Terminal.app Grass", "#fff0a5", "#13773d")
-        appendModernProfile("Terminal.app Homebrew", "#00ff00", "#000000")
-        appendModernProfile("Terminal.app Novel", "#3b2322", "#dfdbc3")
-        appendModernProfile("Terminal.app Ocean", "#ffffff", "#224fbc")
-        appendModernProfile("Terminal.app Pro", "#f2f2f2", "#000000")
+        appendModernProfile("Terminal.app Homebrew", "#00ff80", "#071a0c")
+        appendModernProfile("Terminal.app Novel", "#56323c", "#f0dfb0")
+        appendModernProfile("Terminal.app Ocean", "#d8f4ff", "#123b82")
+        appendModernProfile("Terminal.app Pro", "#e8e0ff", "#160d2b")
 
-        appendModernProfile("GNOME Dark", "#d0cfcc", "#171421")
-        appendModernProfile("GNOME Light", "#171421", "#ffffff")
-        appendModernProfile("GNOME Solarized Dark", "#839496", "#002b36")
-        appendModernProfile("GNOME Solarized Light", "#586e75", "#fdf6e3")
-        appendModernProfile("GNOME Tango Dark", "#eeeeec", "#2e3436")
-        appendModernProfile("GNOME Ubuntu", "#ffffff", "#300a24")
+        appendModernProfile("GNOME Dark", "#d8c7ff", "#171421")
+        appendModernProfile("GNOME Light", "#39285e", "#fff8e8")
+        appendModernProfile("GNOME Solarized Dark", "#93d7c8", "#002b36")
+        appendModernProfile("GNOME Solarized Light", "#496f79", "#fff3d1")
+        appendModernProfile("GNOME Tango Dark", "#f3b6a8", "#292b3d")
+        appendModernProfile("GNOME Ubuntu", "#ffd6ec", "#300a24")
     }
 
     function getProfileIndexByName(name) {
