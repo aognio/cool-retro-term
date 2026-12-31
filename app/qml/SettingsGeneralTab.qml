@@ -31,6 +31,26 @@ ColumnLayout {
             terminalProfile.applyString(appSettings.profilesList.get(index).obj_string)
     }
 
+    function setAsDefault(index) {
+        if (index >= 0 && index < appSettings.profilesList.count)
+            appSettings.defaultProfile.applyString(appSettings.profilesList.get(index).obj_string)
+    }
+
+    function isDefaultProfile(index) {
+        if (index < 0 || index >= appSettings.profilesList.count)
+            return false
+
+        var profileSettings = JSON.parse(appSettings.profilesList.get(index).obj_string)
+        var defaultSettings = appSettings.defaultProfile.snapshot()
+        for (var key of Object.keys(profileSettings)) {
+            if (appSettings.defaultProfile.fields[key] === undefined && key !== "clipboardPolicy")
+                continue
+            if (defaultSettings[key] !== profileSettings[key])
+                return false
+        }
+        return true
+    }
+
     GroupBox {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -76,6 +96,13 @@ ColumnLayout {
                     enabled: currentIndex >= 0
                     text: qsTr("Load")
                     onClicked: generalTab.loadProfile(currentIndex)
+                }
+                Button {
+                    Layout.fillWidth: true
+                    property alias currentIndex: profilesView.currentIndex
+                    enabled: currentIndex >= 0 && !generalTab.isDefaultProfile(currentIndex)
+                    text: qsTr("Set as Default")
+                    onClicked: generalTab.setAsDefault(currentIndex)
                 }
                 Button {
                     Layout.fillWidth: true

@@ -66,6 +66,8 @@ MenuBar {
             onObjectAdded: function(index, object) { profilesMenu.insertItem(index, object) }
             onObjectRemoved: function(object) { profilesMenu.removeItem(object) }
         }
+        MenuSeparator { }
+        MenuItem { action: setDefaultProfileAction }
     }
     Menu {
         title: qsTr("Help")

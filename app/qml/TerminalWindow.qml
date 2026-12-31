@@ -40,7 +40,14 @@ ApplicationWindow {
     visible: false
 
     property bool fullscreen: false
+    property string flashMessageText: ""
     onFullscreenChanged: visibility = (fullscreen ? Window.FullScreen : Window.Windowed)
+
+    function showFlashMessage(message) {
+        flashMessageText = message
+        flashMessage.opacity = 1
+        flashMessageTimer.restart()
+    }
 
     menuBar: WindowMenu { }
 
@@ -139,6 +146,16 @@ ApplicationWindow {
         onTriggered: terminalTabs.zoomCurrentTab(-0.05)
     }
     Action {
+        id: setDefaultProfileAction
+        text: qsTr("Set Current Profile as Default")
+        shortcut: appSettings.isMacOS ? "Meta+Shift+D" : "Ctrl+Shift+D"
+        enabled: terminalWindow.active && terminalTabs.currentProfile !== null
+        onTriggered: {
+            appSettings.defaultProfile.apply(terminalTabs.currentProfile.snapshot())
+            terminalWindow.showFlashMessage(qsTr("Default profile updated for new tabs"))
+        }
+    }
+    Action {
         id: showAboutAction
         text: qsTr("About")
         onTriggered: {
@@ -216,6 +233,33 @@ ApplicationWindow {
             z: 3
             terminalSize: terminalTabs.terminalSize
         }
+    }
+    Rectangle {
+        id: flashMessage
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        z: 10
+        width: Math.min(parent.width - 32, flashLabel.implicitWidth + 32)
+        height: flashLabel.implicitHeight + 20
+        radius: 6
+        color: "#e6222222"
+        border.color: "#ffb347"
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+
+        Label {
+            id: flashLabel
+            anchors.centerIn: parent
+            text: terminalWindow.flashMessageText
+            color: "#fff4df"
+        }
+    }
+    Timer {
+        id: flashMessageTimer
+        interval: 2400
+        onTriggered: flashMessage.opacity = 0
     }
     onClosing: {
         appRoot.closeWindow(terminalWindow)

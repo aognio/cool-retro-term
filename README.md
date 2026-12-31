@@ -14,7 +14,7 @@ This terminal emulator works under Linux and macOS and requires Qt6.
 
 Settings such as colors, fonts, and effects can be accessed via context menu. Profile changes apply to the current tab, not to other open sessions.
 
-This fork adds [local selection and clipboard support for SSH](docs/remote-terminal.md), including session-scoped OSC 52 permissions and reduced visual work in background tabs.
+This fork adds [local selection and clipboard support for SSH](docs/remote-terminal.md), including session-scoped OSC 52 permissions and reduced visual work in background tabs. See [CHANGES.md](CHANGES.md) for a summary of the fork's changes.
 
 ## Screenshots
 ![Image](<https://i.imgur.com/TNumkDn.png>)
