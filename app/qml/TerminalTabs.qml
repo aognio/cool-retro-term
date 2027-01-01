@@ -26,6 +26,7 @@ Item {
     id: tabsRoot
 
     property var initialProfile: null
+    required property string initialWorkingDirectory
     readonly property int innerPadding: 6
     readonly property var currentTab: currentIndex >= 0 && currentIndex < tabsModel.count ? tabsModel.get(currentIndex) : null
     readonly property string currentTitle: currentTab && currentTab.title ? currentTab.title : "cool-retro-term"
@@ -51,7 +52,18 @@ Item {
         currentProfile.fontZoomOffset = scaling - profileDefaultScaling
     }
 
+    function currentWorkingDirectory() {
+        return currentTerminal ? currentTerminal.currentWorkingDirectory() : ""
+    }
+
     function addTab(savedProfile = null) {
+        var profile = savedProfile ?? (appSettings.newTabUsesLastProfile ? appSettings.lastUsedProfile() : null)
+        var useLastDirectory = appSettings.newTabUsesLastDirectory
+        var directory = appSettings.launchDirectory(useLastDirectory, useLastDirectory ? currentWorkingDirectory() : "")
+        openTab(profile, directory)
+    }
+
+    function openTab(savedProfile, directory) {
         var profile = profileFactory.createObject(tabsRoot)
         if (!profile)
             return
@@ -61,7 +73,7 @@ Item {
             profile.apply(appSettings.defaultProfileSnapshot())
             profile.savedProfileId = appSettings.defaultProfile.savedProfileId
         }
-        tabsModel.append({ title: "", profileState: profile })
+        tabsModel.append({ title: "", profileState: profile, workingDirectory: directory })
         tabBar.currentIndex = tabsModel.count - 1
     }
 
@@ -93,7 +105,7 @@ Item {
         }
     }
 
-    Component.onCompleted: addTab(initialProfile)
+    Component.onCompleted: openTab(initialProfile, initialWorkingDirectory)
 
     ColumnLayout {
         anchors.fill: parent
@@ -168,7 +180,9 @@ Item {
                 TerminalContainer {
                     required property int index
                     required property TerminalProfile profileState
+                    required property string workingDirectory
                     terminalProfile: profileState
+                    initialWorkingDirectory: workingDirectory
                     property bool shouldHaveFocus: terminalWindow.active && StackLayout.isCurrentItem
                     isActive: StackLayout.isCurrentItem
                     onShouldHaveFocusChanged: {

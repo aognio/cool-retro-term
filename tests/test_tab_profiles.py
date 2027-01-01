@@ -11,13 +11,21 @@ from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['QT_QUICK_BACKEND'] = 'software'
 os.environ['QT_QUICK_CONTROLS_STYLE'] = 'Fusion'
-from PySide6.QtCore import QUrl, qInstallMessageHandler
+from PySide6.QtCore import QObject, QUrl, Slot, qInstallMessageHandler
 from PySide6.QtGui import QKeySequence, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression, QQmlIncubationController, qmlContext
 
+class FileIO(QObject):
+    @Slot(str, result=bool)
+    def isReadableDirectory(self, path):
+        directory = Path(path)
+        return directory.is_absolute() and directory.is_dir()
+
+
 app = QApplication(['test_profiles', '--default-settings'])
+file_io = FileIO()
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     modules = {
@@ -68,6 +76,7 @@ Item {
 QtObject {
     property string title
     property string initialWorkingDirectory
+    property string currentDir
     property int clipboardPolicy
     property int osc52MaxBytes
     property bool clipboardWritePending: false
@@ -101,7 +110,7 @@ Item { property Item terminal }''',
         engine.setOfflineStoragePath(str(tmp / 'storage'))
         controller = QQmlIncubationController()
         engine.setIncubationController(controller)
-        for name, value in dict(appVersion='test', defaultCmd='', defaultCmdArgs=[], workdir='/tmp').items():
+        for name, value in dict(appVersion='test', defaultCmd='', defaultCmdArgs=[], workdir='/tmp', fileIO=file_io).items():
             engine.rootContext().setContextProperty(name, value)
         engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / 'app/qml/main.qml')))
         assert engine.rootObjects(), 'QML could not launch'
@@ -133,6 +142,17 @@ Item { property Item terminal }''',
     assert evaluate('''(() => {
         const assert = (ok, msg) => { if (!ok) throw Error(msg) }
         const profileIndex = name => appSettings.getProfileIndexByName(name)
+        const renamed = {
+            'Terminal.app Basic': 'Basico', 'Terminal.app Grass': 'Grassy', 'Terminal.app Homebrew': 'Homegrown',
+            'Terminal.app Novel': 'Novelty', 'Terminal.app Ocean': 'Oceanic', 'Terminal.app Pro': 'Pro Mode',
+            'GNOME Dark': 'Dark', 'GNOME Light': 'Light', 'GNOME Solarized Dark': 'Solarized Dark',
+            'GNOME Solarized Light': 'Solarized Light', 'GNOME Tango Dark': 'Tango Dark', 'GNOME Ubuntu': 'Ubuntu'
+        }
+        for (const [legacy, name] of Object.entries(renamed)) {
+            const entry = appSettings.savedProfiles[profileIndex(name)]
+            assert(entry && entry.name === name && entry.id === 'builtin:' + legacy &&
+                   profileIndex(legacy) === profileIndex(name), 'renamed preset keeps its ID and old command-line name: ' + name)
+        }
         const w1 = windowsModel.get(0).window
         const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
         const a = tabs(w1)
@@ -145,7 +165,7 @@ Item { property Item terminal }''',
         const b1 = b.currentProfile
         w1.showSettings()
         assert(w1.settingsWindow.terminalProfile === a2, 'settings target the current tab')
-        w1.applySavedProfile(profileIndex('GNOME Solarized Dark'))
+        w1.applySavedProfile(profileIndex('Solarized Dark'))
         assert(a2._backgroundColor === '#002b36' && a2.burnIn === 0 && a2.rasterization === 4, 'new profile applied to active tab')
         assert(a2.fontName === 'JETBRAINS_MONO', 'font manager received the profile')
         assert(a2.snapshot().preserveTerminalColors && !b1.preserveTerminalColors,
@@ -161,7 +181,7 @@ Item { property Item terminal }''',
         w1.applySavedProfile(profileIndex('Monochrome Green'))
         assert(!a2.preserveTerminalColors && terminal.defaultForegroundColor.toString() === '#ffffff' &&
                terminal.defaultBackgroundColor.toString() === '#000000', 'retro profiles restore phosphor tint')
-        w1.applySavedProfile(profileIndex('GNOME Solarized Dark'))
+        w1.applySavedProfile(profileIndex('Solarized Dark'))
         assert(shader.renderingActive && shader.localSelectionMode, 'active tab renders and defaults to local selection')
         shader.localSelectionMode = false
         assert(JSON.stringify(b1.snapshot()) === initial, 'another window did not change')
@@ -324,7 +344,7 @@ Item { property Item terminal }''',
                Math.abs(earlierTab.fontScaling - builtinSize) < 1e-9, 'built-in menu entry uses saved size')
         const builtinSaved = JSON.parse(appSettings.storage.getSetting('_BUILTIN_PROFILE_FONT_SCALES'))
         assert(builtinSaved[builtinId] === a.currentProfile.profileFontScale, 'built-in override was persisted')
-        const grassIndex = appSettings.getProfileIndexByName('Terminal.app Grass')
+        const grassIndex = appSettings.getProfileIndexByName('Grassy')
         assert(JSON.parse(appSettings.profilesList.get(grassIndex).obj_string).profileFontScale === undefined,
                'built-in preset was not changed')
         appSettings.loadSavedProfile(grassIndex, appSettings.defaultProfile)
@@ -382,7 +402,7 @@ Item { property Item terminal }''',
         const tabs = w.contentItem.children.find(item => item.addTab !== undefined)
         const matches = (actual, expected) => Math.abs(actual - expected) < 1e-9
         if (!matches(tabs.currentProfile.fontScaling, 1.4)) return false
-        tabs.addTab(appSettings.savedProfiles.find(entry => entry.name === 'Terminal.app Grass'))
+        tabs.addTab(appSettings.savedProfiles.find(entry => entry.name === 'Grassy'))
         if (!matches(tabs.currentProfile.fontScaling, 1.35)) return false
         tabs.addTab(appSettings.savedProfiles.find(entry => entry.name === 'Duplicate'))
         return matches(tabs.currentProfile.fontScaling, 0.95)
@@ -391,7 +411,7 @@ Item { property Item terminal }''',
     assert evaluate('''(() => {
         const assert = (ok, msg) => { if (!ok) throw Error(msg) }
         const settings = JSON.parse(appSettings.composeSettingsString())
-        const preset = appSettings.savedProfiles.find(entry => entry.name === 'GNOME Ubuntu')
+        const preset = appSettings.savedProfiles.find(entry => entry.name === 'Ubuntu')
         const legacyDefault = JSON.parse(preset.settings)
         legacyDefault.profileFontScale = 0.8
         settings.defaultProfileId = '' // Previous builds persisted the size but lost the source ID.
@@ -427,5 +447,137 @@ Item { property Item terminal }''',
         return true
     })()''', reloaded)
     flush(reloaded_controller)
+    evaluate('windowsModel.get(windowsModel.count - 1).window.showSettings()', reloaded)
+    flush(reloaded_controller)
+    assert evaluate('''(() => {
+        const assert = (ok, msg) => { if (!ok) throw Error(msg) }
+        const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
+        const session = w => tabs(w).currentTerminal.children
+            .find(item => item.mainTerminal !== undefined).mainTerminal.session
+        const newest = () => windowsModel.get(windowsModel.count - 1).window
+        const byName = name => appSettings.savedProfiles.find(profile => profile.name === name)
+        const w = newest()
+        w.showSettings()
+        const descendants = item => {
+            let items = [item]
+            for (let i = 0; i < (item.children?.length ?? 0); ++i)
+                items = items.concat(descendants(item.children[i]))
+            return items
+        }
+        const settingsItems = descendants(w.settingsWindow.contentItem)
+        const profileGroup = settingsItems.find(item => item.title?.startsWith('Current Tab Profiles'))
+        const titles = ['Screen', 'Font', 'Colors', 'Effects']
+        const labels = ['Blinking Cursor', 'Policy']
+        const checkScope = note => {
+            for (const title of titles)
+                assert(settingsItems.some(item => item.title === title + note), title + ' shows ' + note)
+            for (const label of labels)
+                assert(settingsItems.some(item => item.text === label + note), label + ' shows ' + note)
+        }
+        checkScope(' (Applies to “Ubuntu”, the selected profile)')
+        const longIndex = appSettings.profilesList.count
+        appSettings.appendCustomProfile('A very long profile name '.repeat(20), '{}')
+        w.applySavedProfile(longIndex)
+        checkScope(' (Applies to the selected profile)')
+        w.applySavedProfile(appSettings.getProfileIndexByName('Dark'))
+        checkScope(' (Applies to “Dark”, the selected profile)')
+        appSettings.removeCustomProfile(longIndex)
+        assert(settingsItems.some(item => item.title === 'Font Scaling (Applies to all profiles)'),
+               'global font scaling is labeled separately')
+        assert(settingsItems.some(item => item.text === 'Profiles') && profileGroup, 'profile management has its own tab')
+        const count = appSettings.profilesList.count
+        const title = total => 'Current Tab Profiles — ' + total + ' and counting…'
+        assert(profileGroup.title === title(count), 'the heading shows the current total')
+        appSettings.appendCustomProfile('Tally test profile', '{}')
+        assert(profileGroup.title === title(count + 1), 'the tally increases when a profile is added')
+        appSettings.removeCustomProfile(count)
+        assert(profileGroup.title === title(count), 'the tally decreases when a profile is removed')
+        const field = (group, option) => descendants(settingsItems.find(item => item.title === group))
+            .find(item => typeof item.textAt === 'function' && item.textAt(1) === option)
+        const windowProfile = field('New windows open with', 'Last used profile')
+        const windowFolder = field('New windows open with', 'Last working directory')
+        const tabProfile = field('New tabs open with', 'Last used profile')
+        const tabFolder = field('New tabs open with', 'Last working directory')
+        assert([windowProfile, windowFolder, tabProfile, tabFolder].every(item => item.currentIndex === 0),
+               'legacy settings preserve the four defaults')
+        windowProfile.activated(1)
+        tabFolder.activated(1)
+        assert(appSettings.newWindowUsesLastProfile && appSettings.newTabUsesLastDirectory &&
+               !appSettings.newTabUsesLastProfile && !appSettings.newWindowUsesLastDirectory,
+               'window and tab preferences can be changed independently')
+        w.settingsWindow.hide()
+
+        const named = byName('Dark')
+        w.applySavedProfile(appSettings.savedProfiles.findIndex(profile => profile.id === named.id))
+        const defaultAppearance = JSON.stringify(appSettings.defaultProfileSnapshot())
+        session(w).currentDir = '/'
+        tabs(w).addTab()
+        assert(JSON.stringify(tabs(w).currentProfile.snapshot()) === defaultAppearance &&
+               session(w).initialWorkingDirectory === '/', 'a tab can use the default profile and live folder')
+        createWindowFrom(w)
+        const next = newest()
+        assert(tabs(next).currentProfile.savedProfileId === named.id && session(next).initialWorkingDirectory === '/tmp',
+               'a window can use the last named profile and default directory')
+        assert(w.menuBar.menuAt(0).menuAt(0).itemAt(0).text === 'Last Used Profile' &&
+               w.menuBar.menuAt(0).menuAt(1).itemAt(0).text === 'Default', 'launch menus show the current shortcut behavior')
+
+        windowFolder.activated(1)
+        tabProfile.activated(1)
+        const explicit = byName('Monochrome Green')
+        session(w).currentDir = '/tmp'
+        createWindowFrom(w, explicit)
+        assert(tabs(newest()).currentProfile.savedProfileId === explicit.id &&
+               session(newest()).initialWorkingDirectory === '/tmp', 'an explicit profile overrides the window preference')
+        session(w).currentDir = '/'
+        tabs(w).addTab()
+        assert(tabs(w).currentProfile.savedProfileId === explicit.id &&
+               session(w).initialWorkingDirectory === '/', 'the last profile is shared and the folder is read at launch')
+        w.createTabWithProfile(named)
+        assert(tabs(w).currentProfile.savedProfileId === named.id && session(w).initialWorkingDirectory === '/',
+               'an explicit tab profile also overrides the preference')
+        session(w).currentDir = '/does-not-exist-crt-test'
+        createWindowFrom(w)
+        assert(session(newest()).initialWorkingDirectory === '/', 'unavailable live folder falls back to the remembered folder')
+        appSettings.lastWorkingDirectory = '/does-not-exist-crt-test'
+        createWindowFrom(w)
+        assert(session(newest()).initialWorkingDirectory === '/tmp', 'an unavailable remembered folder falls back to default')
+
+        appSettings.lastWorkingDirectory = '/'
+        appSettings.storeSettings()
+        return true
+    })()''', reloaded)
+    flush(reloaded_controller)
+    settings_path = ('Array.from({length: windowsModel.count}, (_, i) => windowsModel.get(i).window)'
+                     '.find(window => window.settingsWindow).settingsWindow')
+    evaluate(settings_path + '.show()', reloaded)
+    screen_caption = '''(item => {
+        const pending = [item]
+        while (pending.length) {
+            const next = pending.pop()
+            if (next.title?.startsWith('Screen (')) return next.title
+            for (let i = 0; i < (next.children?.length ?? 0); ++i) pending.push(next.children[i])
+        }
+    })(''' + settings_path + '.contentItem)'
+    evaluate(settings_path + '.width = 280', reloaded)
+    flush(reloaded_controller)
+    assert evaluate(screen_caption, reloaded) == 'Screen (Applies to the selected profile)'
+    evaluate(settings_path + '.width = 640', reloaded)
+    flush(reloaded_controller)
+    assert evaluate(screen_caption, reloaded) == 'Screen (Applies to “Dark”, the selected profile)'
+    evaluate(settings_path + '.hide()', reloaded)
+    preferences_engine, preferences_controller = launch_engine()
+    preferences_root = preferences_engine.rootObjects()[0]
+    assert evaluate('''(() => {
+        appSettings.loadSettings()
+        createStartupWindow(false)
+        const w = windowsModel.get(1).window
+        const tabs = w.contentItem.children.find(item => item.addTab !== undefined)
+        return appSettings.newWindowUsesLastProfile && appSettings.newWindowUsesLastDirectory &&
+               appSettings.newTabUsesLastProfile && appSettings.newTabUsesLastDirectory &&
+               tabs.currentProfile.savedProfileId === 'builtin:GNOME Dark' &&
+               tabs.currentTerminal.children.find(item => item.mainTerminal !== undefined)
+                    .mainTerminal.session.initialWorkingDirectory === '/'
+    })()''', preferences_root), 'startup applies the persisted window preferences and last working directory'
+    flush(preferences_controller)
     assert not errors, errors
-    print('Verified profile isolation, keyboard shortcuts, recent-profile menus, and saved font sizes')
+    print('Verified profile persistence, launch preferences, folders, and keyboard shortcuts')

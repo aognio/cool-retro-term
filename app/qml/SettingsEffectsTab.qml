@@ -22,14 +22,17 @@ import QtQuick.Controls 2.0
 import QtQuick.Layouts 1.1
 
 ColumnLayout {
+    id: effectsTab
     required property TerminalProfile terminalProfile
 
     Layout.fillWidth: true
     Layout.fillHeight: true
     spacing: 2
 
-    GroupBox {
-        title: qsTr("Effects")
+    ProfileScopeGroupBox {
+        caption: qsTr("Effects")
+        panelWidth: settings_window.profileLabelWidth
+        terminalProfile: effectsTab.terminalProfile
         Layout.fillWidth: true
         Layout.fillHeight: true
         padding: appSettings.defaultMargin

@@ -1,0 +1,56 @@
+diff --git a/lib/ProcessInfo.cpp b/lib/ProcessInfo.cpp
+index af15d33..353cd52 100644
+--- a/lib/ProcessInfo.cpp
++++ b/lib/ProcessInfo.cpp
+@@ -46,6 +46,7 @@
+ #endif
+ 
+ #if defined(Q_OS_MAC)
++#include <cstring>
+ #include <libproc.h>
+ #endif
+ 
+@@ -862,10 +863,7 @@ public:
+     }
+ 
+ private:
+-    virtual bool readProcInfo(int aPid) {
+-        int managementInfoBase[4];
+-        size_t mibLength;
+-        struct kinfo_proc* kInfoProc;
++    bool readProcInfo(int aPid) override {
+ /*
+         KDE_struct_stat statInfo;
+ 
+@@ -916,7 +914,16 @@ private:
+         }
+         return true;
+ */
+-        return false;
++        struct proc_bsdinfo info{};
++        if (aPid <= 0 || proc_pidinfo(aPid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != sizeof(info))
++            return false;
++
++        setPid(aPid);
++        setParentPid(info.pbi_ppid);
++        setForegroundPid(info.e_tpgid);
++        setUserId(info.pbi_uid);
++        setName(QString::fromUtf8(info.pbi_comm, strnlen(info.pbi_comm, sizeof(info.pbi_comm))));
++        return true;
+     }
+ 
+     virtual bool readArguments(int aPid) {
+@@ -924,10 +931,10 @@ private:
+         return false;
+     }
+     virtual bool readCurrentDir(int aPid) {
+-        struct proc_vnodepathinfo vpi;
++        struct proc_vnodepathinfo vpi{};
+         const int nb = proc_pidinfo(aPid, PROC_PIDVNODEPATHINFO, 0, &vpi, sizeof(vpi));
+-        if (nb == sizeof(vpi)) {
+-            setCurrentDir(QString(vpi.pvi_cdir.vip_path));
++        if (nb == sizeof(vpi) && vpi.pvi_cdir.vip_path[0] != '\0') {
++            setCurrentDir(QFile::decodeName(vpi.pvi_cdir.vip_path));
+             return true;
+         }
+         return false;

@@ -30,6 +30,7 @@ import "utils.js" as Utils
 Item{
     id: terminalContainer
     required property TerminalProfile terminalProfile
+    required property string initialWorkingDirectory
     signal sessionFinished()
 
     property size virtualResolution: Qt.size(kterminal.totalWidth, kterminal.totalHeight)
@@ -211,8 +212,7 @@ Item{
                 ksession.setArgs(["-i", "-l"]);
             }
 
-            if (workdir)
-                ksession.initialWorkingDirectory = workdir;
+            ksession.initialWorkingDirectory = terminalContainer.initialWorkingDirectory;
 
             ksession.startShellProgram();
             forceActiveFocus();

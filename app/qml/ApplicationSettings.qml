@@ -43,6 +43,11 @@ QtObject {
     property var recentProfileIds: []
     property int nextCustomProfileId: 1
     property var builtinProfileFontScales: ({})
+    property bool newWindowUsesLastProfile: false
+    property bool newWindowUsesLastDirectory: false
+    property bool newTabUsesLastProfile: false
+    property bool newTabUsesLastDirectory: false
+    property string lastWorkingDirectory: ""
 
     property bool showTerminalSize: true
     property real windowScaling: 1.0
@@ -65,7 +70,7 @@ QtObject {
     // Default launches copy this profile; session zoom never mutates it.
     readonly property TerminalProfile defaultProfile: TerminalProfile {}
 
-    signal initializedSettings
+    signal initializedSettings(bool profileFromCommandLine)
 
     function close() {
         storeSettings()
@@ -93,6 +98,11 @@ QtObject {
             "showMenubar": showMenubar,
             "profileMenuLimit": profileMenuLimit,
             "recentProfileIds": recentProfileIds,
+            "newWindowUsesLastProfile": newWindowUsesLastProfile,
+            "newWindowUsesLastDirectory": newWindowUsesLastDirectory,
+            "newTabUsesLastProfile": newTabUsesLastProfile,
+            "newTabUsesLastDirectory": newTabUsesLastDirectory,
+            "lastWorkingDirectory": newWindowUsesLastDirectory || newTabUsesLastDirectory ? lastWorkingDirectory : "",
             "bloomQuality": bloomQuality,
             "burnInQuality": burnInQuality,
             "useCustomCommand": useCustomCommand,
@@ -154,6 +164,11 @@ QtObject {
             profileMenuLimit = Math.max(1, Math.min(maximumProfileMenuLimit, settings.profileMenuLimit))
         if (Array.isArray(settings.recentProfileIds))
             recentProfileIds = settings.recentProfileIds.filter(id => typeof id === "string")
+        newWindowUsesLastProfile = settings.newWindowUsesLastProfile === true
+        newWindowUsesLastDirectory = settings.newWindowUsesLastDirectory === true
+        newTabUsesLastProfile = settings.newTabUsesLastProfile === true
+        newTabUsesLastDirectory = settings.newTabUsesLastDirectory === true
+        lastWorkingDirectory = typeof settings.lastWorkingDirectory === "string" ? settings.lastWorkingDirectory : ""
 
         bloomQuality = settings.bloomQuality !== undefined ? settings.bloomQuality : bloomQuality
         burnInQuality = settings.burnInQuality
@@ -241,7 +256,7 @@ QtObject {
 
     function profileIdAt(index) {
         var profile = profilesList.get(index)
-        return profile.builtin ? "builtin:" + profile.text : "custom:" + profile.customId
+        return profile.builtin ? "builtin:" + (profile.legacyName || profile.text) : "custom:" + profile.customId
     }
 
     function profileSettingsAt(index) {
@@ -277,6 +292,29 @@ QtObject {
         return ordered.concat(Array.from(remaining.values())).slice(0, profileMenuLimit)
     }
 
+    function lastUsedProfile() {
+        for (var id of recentProfileIds) {
+            var saved = savedProfiles.find(profile => profile.id === id)
+            if (saved)
+                return saved
+        }
+        return null
+    }
+
+    function rememberWorkingDirectory(path) {
+        if ((newWindowUsesLastDirectory || newTabUsesLastDirectory) && path && fileIO.isReadableDirectory(path))
+            lastWorkingDirectory = path
+    }
+
+    function launchDirectory(useLast, sourceDirectory = "") {
+        if (useLast) {
+            rememberWorkingDirectory(sourceDirectory)
+            if (lastWorkingDirectory && fileIO.isReadableDirectory(lastWorkingDirectory))
+                return lastWorkingDirectory
+        }
+        return workdir
+    }
+
     function recordProfileUse(id) {
         if (recentProfileIds[0] !== id)
             recentProfileIds = [id].concat(recentProfileIds.filter(recentId => recentId !== id))
@@ -291,7 +329,8 @@ QtObject {
     function applySavedProfile(savedProfile, target) {
         target.applyString(savedProfile.settings)
         target.savedProfileId = savedProfile.id
-        recordProfileUse(savedProfile.id)
+        if (target !== defaultProfile)
+            recordProfileUse(savedProfile.id)
     }
 
     function defaultProfileSnapshot() {
@@ -846,7 +885,7 @@ QtObject {
         }
     }
 
-    function appendModernProfile(name, foreground, background) {
+    function appendModernProfile(name, legacyName, foreground, background) {
         // Supply the whole profile so loading it never inherits a CRT effect.
         var profile = {
             "ambientLight": 0,
@@ -879,32 +918,37 @@ QtObject {
             "frameColor": "#ffffff",
             "frameShininess": 0
         }
-        profilesList.append({"text": name, "obj_string": stringify(profile), "builtin": true})
+        // The original name is the saved ID suffix; changing the display name must not reset preferences.
+        profilesList.append({"text": name, "legacyName": legacyName, "obj_string": stringify(profile), "builtin": true})
     }
 
     function loadModernProfiles() {
         // Foreground/background adaptations, not ANSI palette imports.
-        appendModernProfile("Terminal.app Basic", "#17324d", "#f4f8fc")
-        appendModernProfile("Terminal.app Grass", "#fff0a5", "#13773d")
-        appendModernProfile("Terminal.app Homebrew", "#00ff80", "#071a0c")
-        appendModernProfile("Terminal.app Novel", "#56323c", "#f0dfb0")
-        appendModernProfile("Terminal.app Ocean", "#d8f4ff", "#123b82")
-        appendModernProfile("Terminal.app Pro", "#e8e0ff", "#160d2b")
+        appendModernProfile("Basico", "Terminal.app Basic", "#17324d", "#f4f8fc")
+        appendModernProfile("Grassy", "Terminal.app Grass", "#fff0a5", "#13773d")
+        appendModernProfile("Homegrown", "Terminal.app Homebrew", "#00ff80", "#071a0c")
+        appendModernProfile("Novelty", "Terminal.app Novel", "#56323c", "#f0dfb0")
+        appendModernProfile("Oceanic", "Terminal.app Ocean", "#d8f4ff", "#123b82")
+        appendModernProfile("Pro Mode", "Terminal.app Pro", "#e8e0ff", "#160d2b")
 
-        appendModernProfile("GNOME Dark", "#d8c7ff", "#171421")
-        appendModernProfile("GNOME Light", "#39285e", "#fff8e8")
-        appendModernProfile("GNOME Solarized Dark", "#93d7c8", "#002b36")
-        appendModernProfile("GNOME Solarized Light", "#496f79", "#fff3d1")
-        appendModernProfile("GNOME Tango Dark", "#f3b6a8", "#292b3d")
-        appendModernProfile("GNOME Ubuntu", "#ffd6ec", "#300a24")
+        appendModernProfile("Dark", "GNOME Dark", "#d8c7ff", "#171421")
+        appendModernProfile("Light", "GNOME Light", "#39285e", "#fff8e8")
+        appendModernProfile("Solarized Dark", "GNOME Solarized Dark", "#93d7c8", "#002b36")
+        appendModernProfile("Solarized Light", "GNOME Solarized Light", "#496f79", "#fff3d1")
+        appendModernProfile("Tango Dark", "GNOME Tango Dark", "#f3b6a8", "#292b3d")
+        appendModernProfile("Ubuntu", "GNOME Ubuntu", "#ffd6ec", "#300a24")
     }
 
     function getProfileIndexByName(name) {
+        var legacyIndex = -1
         for (var i = 0; i < profilesList.count; i++) {
-            if (profilesList.get(i).text === name)
+            var entry = profilesList.get(i)
+            if (entry.text === name)
                 return i
+            if (entry.builtin && entry.legacyName && entry.legacyName === name)
+                legacyIndex = i
         }
-        return -1
+        return legacyIndex
     }
 
     Component.onCompleted: {
@@ -919,17 +963,22 @@ QtObject {
         if (args.indexOf("--default-settings") === -1)
             loadSettings()
 
+        var profileFromCommandLine = false
         var profileArgPosition = args.indexOf("--profile")
+        if (profileArgPosition === -1)
+            profileArgPosition = args.indexOf("-p")
         if (profileArgPosition !== -1) {
             var profileIndex = getProfileIndexByName(args[profileArgPosition + 1])
             if (profileIndex !== -1) {
                 loadSavedProfile(profileIndex, defaultProfile)
+                recordProfileUse(profileIdAt(profileIndex))
+                profileFromCommandLine = true
             } else {
                 console.log("Warning: selected profile is not valid; ignoring it")
             }
         }
 
-        initializedSettings()
+        initializedSettings(profileFromCommandLine)
     }
 
     // VARS ///////////////////////////////////////////////////////////////////

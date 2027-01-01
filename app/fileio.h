@@ -16,6 +16,7 @@ public:
 public slots:
     bool write(const QString& sourceUrl, const QString& data);
     QString read(const QString& sourceUrl);
+    bool isReadableDirectory(const QString& path) const;
 };
 
 #endif // FILEIO_H

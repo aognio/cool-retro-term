@@ -25,9 +25,11 @@ import QtQml 2.0
 import "Components"
 
 ColumnLayout {
+    id: advancedTab
     required property TerminalProfile terminalProfile
 
     GroupBox {
+        id: miscellaneousGroup
         Layout.fillWidth: true
         Layout.fillHeight: true
         title: qsTr("Miscellaneous")
@@ -57,9 +59,19 @@ ColumnLayout {
             }
             CheckBox {
                 id: blinkingCursor
-                text: qsTr("Blinking Cursor")
+                Layout.fillWidth: true
+                text: cursorScope.fittedText
                 checked: terminalProfile.blinkingCursor
                 onClicked: terminalProfile.blinkingCursor = checked
+
+                ProfileScopeText {
+                    id: cursorScope
+                    terminalProfile: advancedTab.terminalProfile
+                    caption: qsTr("Blinking Cursor")
+                    font: blinkingCursor.font
+                    widthBudget: settings_window.profileLabelWidth - miscellaneousGroup.leftPadding - miscellaneousGroup.rightPadding
+                                 - (blinkingCursor.indicator?.width ?? 0) - blinkingCursor.spacing
+                }
             }
             CheckBox {
                 id: showMenubar
@@ -117,15 +129,30 @@ ColumnLayout {
     }
 
     GroupBox {
+        id: clipboardGroup
         title: qsTr("Remote Clipboard (OSC 52)")
         Layout.fillWidth: true
         padding: appSettings.defaultMargin
 
         GridLayout {
+            id: clipboardLayout
             anchors.fill: parent
             columns: 2
-            Label { text: qsTr("Current tab") }
+            Label {
+                id: policyLabel
+                text: policyScope.fittedText
+
+                ProfileScopeText {
+                    id: policyScope
+                    terminalProfile: advancedTab.terminalProfile
+                    caption: qsTr("Policy")
+                    font: policyLabel.font
+                    widthBudget: settings_window.profileLabelWidth - clipboardGroup.leftPadding - clipboardGroup.rightPadding
+                                 - policyBox.implicitWidth - clipboardLayout.columnSpacing
+                }
+            }
             ComboBox {
+                id: policyBox
                 Layout.fillWidth: true
                 model: [qsTr("Deny"), qsTr("Ask"), qsTr("Allow Writes Only")]
                 currentIndex: terminalProfile.clipboardPolicy

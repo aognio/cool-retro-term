@@ -39,12 +39,14 @@ Menu {
         title: qsTr("File")
         SessionLaunchMenu {
             defaultAction: newWindowAction
+            usesLastProfile: appSettings.newWindowUsesLastProfile
             dialogParent: terminalWindow.contentItem
             profileLibrary: appSettings
-            onProfileChosen: profile => appRoot.createWindowWithProfile(profile)
+            onProfileChosen: profile => appRoot.createWindowFrom(terminalWindow, profile)
         }
         SessionLaunchMenu {
             defaultAction: newTabAction
+            usesLastProfile: appSettings.newTabUsesLastProfile
             dialogParent: terminalWindow.contentItem
             profileLibrary: appSettings
             onProfileChosen: profile => terminalWindow.createTabWithProfile(profile)

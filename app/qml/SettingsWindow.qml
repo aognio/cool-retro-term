@@ -26,6 +26,9 @@ import QtQuick.Dialogs
 
 ApplicationWindow {
     readonly property real tabButtonPadding: 10
+    readonly property real panelMargin: 16
+    // Reserve room for the scroll bar without depending on the title's implicit width.
+    readonly property real profileLabelWidth: width - 2 * panelMargin - 16
 
     id: settings_window
     required property TerminalProfile terminalProfile
@@ -42,6 +45,10 @@ ApplicationWindow {
             TabButton {
                 padding: tabButtonPadding
                 text: qsTr("General")
+            }
+            TabButton {
+                padding: tabButtonPadding
+                text: qsTr("Profiles")
             }
             TabButton {
                 padding: tabButtonPadding
@@ -63,13 +70,28 @@ ApplicationWindow {
                 left: parent.left
                 right: parent.right
                 bottom: parent.bottom
-                margins: 16
+                margins: settings_window.panelMargin
             }
 
             currentIndex: bar.currentIndex
 
-            SettingsGeneralTab { terminalProfile: settings_window.terminalProfile }
-            SettingsTerminalTab { terminalProfile: settings_window.terminalProfile }
+            ScrollView {
+                id: generalScroll
+                contentWidth: availableWidth
+                SettingsGeneralTab {
+                    width: generalScroll.availableWidth
+                    terminalProfile: settings_window.terminalProfile
+                }
+            }
+            SettingsProfilesTab { terminalProfile: settings_window.terminalProfile }
+            ScrollView {
+                id: terminalScroll
+                contentWidth: availableWidth
+                SettingsTerminalTab {
+                    width: terminalScroll.availableWidth
+                    terminalProfile: settings_window.terminalProfile
+                }
+            }
             SettingsEffectsTab { terminalProfile: settings_window.terminalProfile }
             ScrollView {
                 id: advancedScroll

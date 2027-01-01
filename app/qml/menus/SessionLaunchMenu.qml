@@ -7,6 +7,7 @@ import QtQml.Models
 Menu {
     id: launchMenu
     required property Action defaultAction
+    property bool usesLastProfile: false
     required property Item dialogParent
     required property var profileLibrary
     readonly property bool hasOverflow: profileLibrary.savedProfiles.length > profileLibrary.launchProfiles.length
@@ -16,7 +17,7 @@ Menu {
 
     MenuItem {
         action: launchMenu.defaultAction
-        text: qsTr("Default")
+        text: launchMenu.usesLastProfile ? qsTr("Last Used Profile") : qsTr("Default")
     }
     MenuSeparator { }
     Instantiator {

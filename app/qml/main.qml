@@ -25,7 +25,7 @@ QtObject {
     id: appRoot
 
     property ApplicationSettings appSettings: ApplicationSettings {
-        onInitializedSettings: appRoot.createWindow()
+        onInitializedSettings: profileFromCommandLine => appRoot.createStartupWindow(profileFromCommandLine)
     }
 
     property TimeManager timeManager: TimeManager {
@@ -41,13 +41,33 @@ QtObject {
     }
 
     property ListModel windowsModel: ListModel { }
+    property TerminalWindow lastTerminalWindow: null
 
-    function createWindow() {
-        createWindowWithProfile(null)
+    function createStartupWindow(profileFromCommandLine) {
+        var savedProfile = !profileFromCommandLine && appSettings.newWindowUsesLastProfile
+                ? appSettings.lastUsedProfile() : null
+        var directory = Qt.application.arguments.includes("--workdir") ? workdir
+                : appSettings.launchDirectory(appSettings.newWindowUsesLastDirectory)
+        openWindow(savedProfile, directory)
     }
 
-    function createWindowWithProfile(savedProfile) {
-        var window = windowComponent.createObject(null, { initialProfile: savedProfile })
+    // Also called from the dock and single-instance handler, which have no window owner.
+    function createWindow() {
+        createWindowFrom(lastTerminalWindow)
+    }
+
+    function createWindowFrom(sourceWindow, savedProfile = null) {
+        var profile = savedProfile ?? (appSettings.newWindowUsesLastProfile ? appSettings.lastUsedProfile() : null)
+        var useLastDirectory = appSettings.newWindowUsesLastDirectory
+        var sourceDirectory = useLastDirectory && sourceWindow ? sourceWindow.currentWorkingDirectory() : ""
+        openWindow(profile, appSettings.launchDirectory(useLastDirectory, sourceDirectory))
+    }
+
+    function openWindow(savedProfile, directory) {
+        var window = windowComponent.createObject(null, {
+            initialProfile: savedProfile,
+            initialWorkingDirectory: directory
+        })
         if (!window)
             return
 
@@ -57,6 +77,11 @@ QtObject {
     }
 
     function closeWindow(window) {
+        if (window === lastTerminalWindow || windowsModel.count === 1) {
+            if (appSettings.newWindowUsesLastDirectory || appSettings.newTabUsesLastDirectory)
+                appSettings.rememberWorkingDirectory(window.currentWorkingDirectory())
+            lastTerminalWindow = null
+        }
         for (var i = 0; i < windowsModel.count; i++) {
             if (windowsModel.get(i).window === window) {
                 windowsModel.remove(i)

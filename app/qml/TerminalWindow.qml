@@ -40,6 +40,8 @@ ApplicationWindow {
     visible: false
 
     property var initialProfile: null
+    required property string initialWorkingDirectory
+    onActiveChanged: if (active) appRoot.lastTerminalWindow = terminalWindow
     property bool fullscreen: false
     property string flashMessageText: ""
     onFullscreenChanged: visibility = (fullscreen ? Window.FullScreen : Window.Windowed)
@@ -53,6 +55,10 @@ ApplicationWindow {
     menuBar: WindowMenu { }
 
     property SettingsWindow settingsWindow: null
+
+    function currentWorkingDirectory() {
+        return terminalTabs.currentWorkingDirectory()
+    }
 
     function createTabWithProfile(savedProfile) {
         terminalTabs.addTab(savedProfile)
@@ -99,7 +105,7 @@ ApplicationWindow {
         id: newWindowAction
         text: qsTr("New Window")
         shortcut: appSettings.isMacOS ? "Meta+N" : "Ctrl+Shift+N"
-        onTriggered: appRoot.createWindow()
+        onTriggered: appRoot.createWindowFrom(terminalWindow)
     }
     Action {
         id: quitAction
@@ -242,6 +248,7 @@ ApplicationWindow {
     TerminalTabs {
         id: terminalTabs
         initialProfile: terminalWindow.initialProfile
+        initialWorkingDirectory: terminalWindow.initialWorkingDirectory
         width: parent.width
         height: (parent.height + Math.abs(y))
     }

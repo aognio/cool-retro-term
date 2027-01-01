@@ -24,6 +24,7 @@ import Qt5Compat.GraphicalEffects
 import "utils.js" as Utils
 
 ShaderTerminal {
+    required property string initialWorkingDirectory
     property alias title: terminal.title
     property alias terminalSize: terminal.terminalSize
     property alias localSelectionMode: terminal.localSelectionMode
@@ -48,10 +49,15 @@ ShaderTerminal {
     PreprocessedTerminal {
         id: terminal
         terminalProfile: mainShader.terminalProfile
+        initialWorkingDirectory: mainShader.initialWorkingDirectory
         anchors.fill: parent
         isActive: mainShader.isActive
         renderingActive: mainShader.renderingActive
         onSessionFinished: mainShader.sessionFinished()
+    }
+
+    function currentWorkingDirectory() {
+        return terminal.mainTerminal.session.currentDir
     }
 
     function activate() {

@@ -25,10 +25,13 @@ import QtQml 2.0
 import "Components"
 
 ColumnLayout {
+    id: terminalTab
     required property TerminalProfile terminalProfile
 
-    GroupBox {
-        title: qsTr("Font")
+    ProfileScopeGroupBox {
+        caption: qsTr("Font")
+        panelWidth: settings_window.profileLabelWidth
+        terminalProfile: terminalTab.terminalProfile
         Layout.fillWidth: true
         Layout.fillHeight: true
         padding: appSettings.defaultMargin
@@ -120,24 +123,6 @@ ColumnLayout {
                 Component.onCompleted: updateIndex()
             }
             Label {
-                text: qsTr("Default Scaling")
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Slider {
-                    Layout.fillWidth: true
-                    id: fontScalingChanger
-                    onMoved: appSettings.fontScaling = value
-                    value: appSettings.fontScaling
-                    stepSize: 0.05
-                    from: appSettings.minimumFontScaling
-                    to: appSettings.maximumFontScaling
-                }
-                SizedLabel {
-                    text: Math.round(fontScalingChanger.value * 100) + "%"
-                }
-            }
-            Label {
                 text: qsTr("Font Width")
             }
             RowLayout {
@@ -175,8 +160,10 @@ ColumnLayout {
             }
         }
     }
-    GroupBox {
-        title: qsTr("Colors")
+    ProfileScopeGroupBox {
+        caption: qsTr("Colors")
+        panelWidth: settings_window.profileLabelWidth
+        terminalProfile: terminalTab.terminalProfile
         Layout.fillWidth: true
         Layout.fillHeight: true
         padding: appSettings.defaultMargin
@@ -225,6 +212,28 @@ ColumnLayout {
                     onColorSelected: terminalProfile._frameColor = color
                     color: terminalProfile._frameColor
                 }
+            }
+        }
+    }
+    GroupBox {
+        title: qsTr("Font Scaling (Applies to all profiles)")
+        Layout.fillWidth: true
+        padding: appSettings.defaultMargin
+        RowLayout {
+            anchors.fill: parent
+            Label { text: qsTr("Default Scaling") }
+            Slider {
+                id: fontScalingChanger
+                Layout.fillWidth: true
+                onMoved: appSettings.fontScaling = value
+                value: appSettings.fontScaling
+                stepSize: 0.05
+                from: appSettings.minimumFontScaling
+                to: appSettings.maximumFontScaling
+                Accessible.name: qsTr("Default font scaling for all profiles")
+            }
+            SizedLabel {
+                text: Math.round(fontScalingChanger.value * 100) + "%"
             }
         }
     }

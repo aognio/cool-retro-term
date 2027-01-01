@@ -8,6 +8,9 @@
         <file>SettingsWindow.qml</file>
         <file>TerminalWindow.qml</file>
         <file>SettingsGeneralTab.qml</file>
+        <file>SettingsProfilesTab.qml</file>
+        <file>ProfileScopeGroupBox.qml</file>
+        <file>ProfileScopeText.qml</file>
         <file>PreprocessedTerminal.qml</file>
         <file>TimeManager.qml</file>
         <file>SimpleSlider.qml</file>

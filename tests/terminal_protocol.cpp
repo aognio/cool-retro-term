@@ -1,8 +1,10 @@
 #include <QApplication>
 #include <QClipboard>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
 #include <ctime>
@@ -216,6 +218,23 @@ private slots:
 
         allowed.startShellProgram();
         QTRY_COMPARE(clipboard->text(), QStringLiteral("permitted"));
+    }
+
+    void reportsLiveWorkingDirectory()
+    {
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+        QTemporaryDir target(QDir::temp().filePath(QStringLiteral("crt cwd-XXXXXX")));
+        QVERIFY(target.isValid());
+        KSession session;
+        session.setInitialWorkingDirectory(QDir::rootPath());
+        session.setShellProgram(QStringLiteral("/bin/sh"));
+        session.setArgs({QStringLiteral("-c"), QStringLiteral("cd \"$1\" && exec sleep 10"),
+                         QStringLiteral("sh"), target.path()});
+        session.startShellProgram();
+        QTRY_COMPARE(session.currentDir(), QDir(target.path()).canonicalPath());
+#else
+        QSKIP("Requires the Linux or macOS process-info backend");
+#endif
     }
 
     void backgroundVisuals_data()
