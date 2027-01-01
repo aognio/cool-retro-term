@@ -42,6 +42,7 @@ QtObject {
     property int profileMenuLimit: 20
     property var recentProfileIds: []
     property int nextCustomProfileId: 1
+    property var builtinProfileFontScales: ({})
 
     property bool showTerminalSize: true
     property real windowScaling: 1.0
@@ -61,7 +62,7 @@ QtObject {
     property int osc52MaxKiB: 1024
     property string localSelectionShortcut: isMacOS ? "Meta+Shift+M" : "Ctrl+Shift+M"
 
-    // Default launches copy this profile; interactive edits never mutate it.
+    // Default launches copy this profile; session zoom never mutates it.
     readonly property TerminalProfile defaultProfile: TerminalProfile {}
 
     signal initializedSettings
@@ -76,7 +77,7 @@ QtObject {
 
     function stringify(obj) {
         var replacer = function (key, val) {
-            return val.toFixed ? Number(val.toFixed(4)) : val
+            return key !== "profileFontScale" && typeof val === "number" ? Number(val.toFixed(4)) : val
         }
         return JSON.stringify(obj, replacer, 2)
     }
@@ -87,6 +88,8 @@ QtObject {
             "windowScaling": windowScaling,
             "showTerminalSize": showTerminalSize,
             "fontScaling": fontScaling,
+            // Null records an intentionally independent default, not a legacy missing link.
+            "defaultProfileId": defaultProfile.savedProfileId || null,
             "showMenubar": showMenubar,
             "profileMenuLimit": profileMenuLimit,
             "recentProfileIds": recentProfileIds,
@@ -112,8 +115,9 @@ QtObject {
         if (!profileString)
             return
 
-        loadSettingsString(settingsString)
+        var settings = loadSettingsString(settingsString)
         defaultProfile.applyString(profileString)
+        restoreDefaultProfileSource(settings.defaultProfileId)
 
         if (verbose)
             console.log("Loading settings: " + settingsString + profileString)
@@ -121,7 +125,7 @@ QtObject {
 
     function storeSettings() {
         var settingsString = composeSettingsString()
-        var profileString = stringify(defaultProfile.snapshot())
+        var profileString = stringify(defaultProfileSnapshot())
 
         storage.setSetting("_CURRENT_SETTINGS", settingsString)
         storage.setSetting("_CURRENT_PROFILE", profileString)
@@ -143,6 +147,7 @@ QtObject {
                 !== undefined ? settings.windowScaling : windowScaling
 
         fontScaling = settings.fontScaling !== undefined ? settings.fontScaling : fontScaling
+        defaultProfile.savedProfileId = settings.defaultProfileId ?? ""
 
         showMenubar = settings.showMenubar !== undefined ? settings.showMenubar : showMenubar
         if (Number.isInteger(settings.profileMenuLimit))
@@ -164,6 +169,7 @@ QtObject {
         copyOnSelect = settings.copyOnSelect ?? copyOnSelect
         osc52MaxKiB = Math.min(16384, Math.max(1, settings.osc52MaxKiB ?? osc52MaxKiB))
         localSelectionShortcut = settings.localSelectionShortcut ?? localSelectionShortcut
+        return settings
     }
 
     function storeCustomProfiles() {
@@ -225,6 +231,10 @@ QtObject {
         if (index < 0 || index >= profilesList.count || profilesList.get(index).builtin)
             return
         var id = profileIdAt(index)
+        if (defaultProfile.savedProfileId === id) {
+            defaultProfile.profileFontScale = defaultProfileSnapshot().profileFontScale
+            defaultProfile.savedProfileId = ""
+        }
         profilesList.remove(index)
         recentProfileIds = recentProfileIds.filter(recentId => recentId !== id)
     }
@@ -234,12 +244,22 @@ QtObject {
         return profile.builtin ? "builtin:" + profile.text : "custom:" + profile.customId
     }
 
+    function profileSettingsAt(index) {
+        var entry = profilesList.get(index)
+        var scale = entry.builtin ? builtinProfileFontScales[profileIdAt(index)] : undefined
+        if (scale === undefined)
+            return entry.obj_string
+        var settings = JSON.parse(entry.obj_string)
+        settings.profileFontScale = scale
+        return JSON.stringify(settings)
+    }
+
     // These copies survive ListModel changes and keep duplicate names independently selectable.
     readonly property var savedProfiles: {
         var entries = []
         for (var i = 0; i < profilesList.count; ++i) {
             var profile = profilesList.get(i)
-            entries.push({ id: profileIdAt(i), name: profile.text, settings: profile.obj_string })
+            entries.push({ id: profileIdAt(i), name: profile.text, settings: profileSettingsAt(i) })
         }
         return entries
     }
@@ -265,8 +285,85 @@ QtObject {
     function loadSavedProfile(index, target) {
         if (!target || index < 0 || index >= profilesList.count)
             return
-        target.applyString(profilesList.get(index).obj_string)
-        recordProfileUse(profileIdAt(index))
+        applySavedProfile(savedProfiles[index], target)
+    }
+
+    function applySavedProfile(savedProfile, target) {
+        target.applyString(savedProfile.settings)
+        target.savedProfileId = savedProfile.id
+        recordProfileUse(savedProfile.id)
+    }
+
+    function defaultProfileSnapshot() {
+        var settings = defaultProfile.snapshot()
+        var saved = savedProfiles.find(entry => entry.id === defaultProfile.savedProfileId)
+        if (saved)
+            settings.profileFontScale = JSON.parse(saved.settings).profileFontScale ?? 1.0
+        return settings
+    }
+
+    function restoreDefaultProfileSource(storedId) {
+        if (storedId === null)
+            return
+        if (defaultProfile.savedProfileId) {
+            if (!savedProfiles.some(entry => entry.id === defaultProfile.savedProfileId))
+                defaultProfile.savedProfileId = ""
+            return
+        }
+
+        // Older versions stored only a copy of the default's appearance, without a library ID.
+        // Link it only when one saved profile matches; duplicate matches must stay independent.
+        var snapshot = defaultProfile.snapshot()
+        var matches = savedProfiles.filter(entry => {
+            var settings = JSON.parse(entry.settings)
+            // A sparse imported profile isn't enough evidence to identify the source.
+            return ["fontName", "fontSource", "fontColor", "backgroundColor", "rasterization"]
+                    .every(key => settings[key] !== undefined) &&
+                    Object.keys(settings).every(key => key === "profileFontScale" ||
+                        !(key in snapshot) || settings[key] === snapshot[key])
+        })
+        if (matches.length !== 1)
+            return
+
+        var saved = matches[0]
+        defaultProfile.savedProfileId = saved.id
+        // A size already saved to the named profile takes precedence over the legacy copy.
+        if (JSON.parse(saved.settings).profileFontScale === undefined && snapshot.profileFontScale !== 1.0)
+            storeSavedProfileFontScale(savedProfiles.indexOf(saved), snapshot.profileFontScale)
+    }
+
+    function storeSavedProfileFontScale(index, scale) {
+        var entry = profilesList.get(index)
+        if (entry.builtin) {
+            // Keep the built-in preset intact; persist only the user's size override.
+            var id = profileIdAt(index)
+            builtinProfileFontScales = Object.assign({}, builtinProfileFontScales, { [id]: scale })
+            storage.setSetting("_BUILTIN_PROFILE_FONT_SCALES", JSON.stringify(builtinProfileFontScales))
+        } else {
+            var settings = JSON.parse(entry.obj_string)
+            settings.profileFontScale = scale
+            profilesList.setProperty(index, "obj_string", JSON.stringify(settings))
+            storeCustomProfiles()
+        }
+    }
+
+    function saveProfileFontSize(profile) {
+        var scale = profile.fontScaling / fontScaling
+        var id = profile.savedProfileId
+        if (!id) {
+            if (defaultProfile.savedProfileId)
+                return false
+            defaultProfile.profileFontScale = scale
+            storeSettings()
+        } else {
+            var index = savedProfiles.findIndex(entry => entry.id === id)
+            if (index < 0)
+                return false
+            storeSavedProfileFontScale(index, scale)
+        }
+        profile.profileFontScale = scale
+        profile.fontZoomOffset = 0
+        return true
     }
 
     // PROFILES ///////////////////////////////////////////////////////////////
@@ -816,12 +913,11 @@ QtObject {
         if (args.indexOf("--verbose") !== -1) {
             verbose = true
         }
-        if (args.indexOf("--default-settings") === -1) {
-            loadSettings()
-        }
-
         loadModernProfiles()
         loadCustomProfiles()
+        builtinProfileFontScales = JSON.parse(storage.getSetting("_BUILTIN_PROFILE_FONT_SCALES") ?? "{}")
+        if (args.indexOf("--default-settings") === -1)
+            loadSettings()
 
         var profileArgPosition = args.indexOf("--profile")
         if (profileArgPosition !== -1) {

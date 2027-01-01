@@ -38,8 +38,11 @@ ColumnLayout {
         if (index < 0 || index >= appSettings.profilesList.count)
             return false
 
-        var profileSettings = JSON.parse(appSettings.profilesList.get(index).obj_string)
-        var defaultSettings = appSettings.defaultProfile.snapshot()
+        if (appSettings.defaultProfile.savedProfileId !== appSettings.profileIdAt(index))
+            return false
+
+        var profileSettings = JSON.parse(appSettings.profileSettingsAt(index))
+        var defaultSettings = appSettings.defaultProfileSnapshot()
         for (var key of Object.keys(profileSettings)) {
             if (appSettings.defaultProfile.fields[key] === undefined && key !== "clipboardPolicy")
                 continue
@@ -266,8 +269,9 @@ ColumnLayout {
     InsertNameDialog {
         id: insertname
         onNameSelected: {
-            appSettings.appendCustomProfile(name,
-                                            appSettings.stringify(terminalProfile.snapshot()))
+            var settings = terminalProfile.snapshot()
+            settings.profileFontScale = terminalProfile.fontScaling / appSettings.fontScaling
+            appSettings.appendCustomProfile(name, appSettings.stringify(settings))
         }
     }
     MessageDialog {

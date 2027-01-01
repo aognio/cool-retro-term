@@ -55,14 +55,14 @@ Item {
         var profile = profileFactory.createObject(tabsRoot)
         if (!profile)
             return
-        if (savedProfile)
-            profile.applyString(savedProfile.settings)
-        else
-            profile.apply(appSettings.defaultProfile.snapshot())
+        if (savedProfile) {
+            appSettings.applySavedProfile(savedProfile, profile)
+        } else {
+            profile.apply(appSettings.defaultProfileSnapshot())
+            profile.savedProfileId = appSettings.defaultProfile.savedProfileId
+        }
         tabsModel.append({ title: "", profileState: profile })
         tabBar.currentIndex = tabsModel.count - 1
-        if (savedProfile)
-            appSettings.recordProfileUse(savedProfile.id)
     }
 
     function closeTab(index) {

@@ -155,7 +155,9 @@ ApplicationWindow {
         shortcut: appSettings.isMacOS ? "Meta+Shift+D" : "Ctrl+Shift+D"
         enabled: terminalWindow.active && terminalTabs.currentProfile !== null
         onTriggered: {
-            appSettings.defaultProfile.apply(terminalTabs.currentProfile.snapshot())
+            var profile = terminalTabs.currentProfile
+            appSettings.defaultProfile.apply(profile.snapshot())
+            appSettings.defaultProfile.savedProfileId = profile.savedProfileId
             terminalWindow.showFlashMessage(qsTr("Default profile updated for new tabs"))
         }
     }
@@ -165,10 +167,10 @@ ApplicationWindow {
         shortcut: appSettings.isMacOS ? "Meta+Shift+F" : "Ctrl+Shift+F"
         enabled: terminalWindow.active && terminalTabs.currentProfile !== null
         onTriggered: {
-            var profile = terminalTabs.currentProfile
-            profile.profileFontScale = profile.fontScaling / appSettings.fontScaling
-            profile.fontZoomOffset = 0
-            terminalWindow.showFlashMessage(qsTr("Font size saved for this profile"))
+            if (appSettings.saveProfileFontSize(terminalTabs.currentProfile))
+                terminalWindow.showFlashMessage(qsTr("Font size saved for this profile"))
+            else
+                terminalWindow.showFlashMessage(qsTr("This profile is no longer available"))
         }
     }
     Action {

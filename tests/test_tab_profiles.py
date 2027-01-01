@@ -95,17 +95,21 @@ Item { property Item terminal }''',
             errors.append(message)
             print(message, file=sys.stderr)
     qInstallMessageHandler(message_handler)
-    engine = QQmlApplicationEngine()
-    engine.addImportPath(str(tmp))
-    engine.setOfflineStoragePath(str(tmp / 'storage'))
-    for name, value in dict(appVersion='test', defaultCmd='', defaultCmdArgs=[], workdir='/tmp').items():
-        engine.rootContext().setContextProperty(name, value)
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / 'app/qml/main.qml')))
-    assert engine.rootObjects(), 'QML could not launch'
+    def launch_engine():
+        engine = QQmlApplicationEngine()
+        engine.addImportPath(str(tmp))
+        engine.setOfflineStoragePath(str(tmp / 'storage'))
+        controller = QQmlIncubationController()
+        engine.setIncubationController(controller)
+        for name, value in dict(appVersion='test', defaultCmd='', defaultCmdArgs=[], workdir='/tmp').items():
+            engine.rootContext().setContextProperty(name, value)
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / 'app/qml/main.qml')))
+        assert engine.rootObjects(), 'QML could not launch'
+        return engine, controller
+
+    engine, controller = launch_engine()
     root = engine.rootObjects()[0]
-    controller = QQmlIncubationController()
-    engine.setIncubationController(controller)
-    def flush():
+    def flush(controller=controller):
         for _ in range(100):
             controller.incubateFor(30)
             QTest.qWait(10)
@@ -114,8 +118,8 @@ Item { property Item terminal }''',
         assert controller.incubatingObjectCount() == 0
     flush()
 
-    def evaluate(source):
-        expression = QQmlExpression(qmlContext(root), root, source)
+    def evaluate(source, scope=root):
+        expression = QQmlExpression(qmlContext(scope), scope, source)
         value, undefined = expression.evaluate()
         assert not expression.hasError(), expression.error().toString()
         return value
@@ -295,5 +299,133 @@ Item { property Item terminal }''',
     flush()
     assert evaluate(tabs_path + '.count') == count + 1, 'search and Enter open a profile from overflow'
     assert evaluate(tabs_path + '.currentProfile._backgroundColor') == '#13773d'
+    # The overflow launch above opened a built-in profile. Save via the real shortcut.
+    w1.requestActivate()
+    flush()
+    assert w1.isActive()
+    evaluate('appSettings.fontScaling = 1.15')
+    QTest.keySequence(w1, zoom_in)
+    builtin_size = scaling(0)
+    save_size = QKeySequence('Meta+Shift+F' if evaluate('appSettings.isMacOS') else 'Ctrl+Shift+F')
+    QTest.keySequence(w1, save_size)
+    assert evaluate(tabs_path + '.currentProfile.fontZoomOffset') == 0
+    assert abs(scaling(0) - builtin_size) < 1e-9
+    assert evaluate('''(() => {
+        const assert = (ok, msg) => { if (!ok) throw Error(msg) }
+        const w = windowsModel.get(0).window
+        const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
+        const a = tabs(w)
+        const builtinId = a.currentProfile.savedProfileId
+        const builtinSize = a.currentProfile.fontScaling
+        const file = w.menuBar.menuAt(0)
+        file.menuAt(1).itemAt(2).triggered()
+        const earlierTab = a.currentProfile
+        assert(earlierTab.savedProfileId === builtinId && earlierTab.fontZoomOffset === 0 &&
+               Math.abs(earlierTab.fontScaling - builtinSize) < 1e-9, 'built-in menu entry uses saved size')
+        const builtinSaved = JSON.parse(appSettings.storage.getSetting('_BUILTIN_PROFILE_FONT_SCALES'))
+        assert(builtinSaved[builtinId] === a.currentProfile.profileFontScale, 'built-in override was persisted')
+        const grassIndex = appSettings.getProfileIndexByName('Terminal.app Grass')
+        assert(JSON.parse(appSettings.profilesList.get(grassIndex).obj_string).profileFontScale === undefined,
+               'built-in preset was not changed')
+        appSettings.loadSavedProfile(grassIndex, appSettings.defaultProfile)
+        a.addTab()
+        assert(Math.abs(a.currentProfile.fontScaling - builtinSize) < 1e-9, 'default launch uses linked saved size')
+        a.zoomCurrentTab(0.15)
+        assert(appSettings.saveProfileFontSize(a.currentProfile), 'save from linked default')
+        const updatedSize = a.currentProfile.fontScaling
+        a.addTab()
+        assert(Math.abs(a.currentProfile.fontScaling - updatedSize) < 1e-9,
+               'new default tabs pick up the latest named size')
+        assert(Math.abs(updatedSize - builtinSize - 0.15) < 1e-9 &&
+               Math.abs(earlierTab.fontScaling - builtinSize) < 1e-9 &&
+               tabs(windowsModel.get(1).window).currentProfile.fontZoomOffset < 0,
+               'existing sessions keep their zoom')
+
+        const [first, second] = appSettings.savedProfiles.filter(profile => profile.name === 'Duplicate')
+        w.applySavedProfile(appSettings.savedProfiles.findIndex(entry => entry.id === first.id))
+        a.currentProfile._fontColor = '#abcdef'
+        a.zoomCurrentTab(-0.2)
+        const customSize = a.currentProfile.fontScaling
+        assert(appSettings.saveProfileFontSize(a.currentProfile), 'save custom profile size')
+        assert(file.menuAt(0).itemAt(2).profile.id === first.id, 'window menu selects the right duplicate')
+        file.menuAt(0).itemAt(2).triggered()
+        const fresh = tabs(windowsModel.get(windowsModel.count - 1).window).currentProfile
+        assert(fresh.savedProfileId === first.id && fresh.fontZoomOffset === 0 &&
+               Math.abs(fresh.fontScaling - customSize) < 1e-9, 'custom menu entry uses saved size in a new window')
+        assert(fresh._fontColor === '#123456', 'saving size does not overwrite other profile settings')
+        const onDisk = JSON.parse(appSettings.storage.getSetting('_CUSTOM_PROFILES'))
+        const persisted = id => JSON.parse(onDisk.find(entry => 'custom:' + entry.customId === id).obj_string)
+        assert(persisted(first.id).profileFontScale === fresh.profileFontScale && persisted(second.id).profileFontScale === 1.2,
+               'the exact custom profile is persisted without changing its namesake')
+
+        appSettings.defaultProfile.savedProfileId = ''
+        appSettings.defaultProfile.profileFontScale = 1.0
+        a.addTab()
+        a.zoomCurrentTab(0.25)
+        const defaultSize = a.currentProfile.fontScaling
+        assert(appSettings.saveProfileFontSize(a.currentProfile), 'save unlinked default size')
+        createWindow()
+        const defaultWindow = tabs(windowsModel.get(windowsModel.count - 1).window).currentProfile
+        assert(Math.abs(defaultWindow.fontScaling - defaultSize) < 1e-9 && defaultWindow.fontZoomOffset === 0,
+               'new default windows use the saved size')
+        assert(JSON.parse(appSettings.storage.getSetting('_CURRENT_PROFILE')).profileFontScale === defaultWindow.profileFontScale,
+               'unlinked default size was persisted')
+        return true
+    })()''')
+    flush()
+    reloaded_engine, reloaded_controller = launch_engine()
+    reloaded = reloaded_engine.rootObjects()[0]
+    # The test process uses --default-settings, so read the ordinary startup settings explicitly.
+    evaluate('appSettings.loadSettings(); createWindow()', reloaded)
+    assert evaluate('''(() => {
+        const w = windowsModel.get(1).window
+        const tabs = w.contentItem.children.find(item => item.addTab !== undefined)
+        const matches = (actual, expected) => Math.abs(actual - expected) < 1e-9
+        if (!matches(tabs.currentProfile.fontScaling, 1.4)) return false
+        tabs.addTab(appSettings.savedProfiles.find(entry => entry.name === 'Terminal.app Grass'))
+        if (!matches(tabs.currentProfile.fontScaling, 1.35)) return false
+        tabs.addTab(appSettings.savedProfiles.find(entry => entry.name === 'Duplicate'))
+        return matches(tabs.currentProfile.fontScaling, 0.95)
+    })()''', reloaded), 'fresh QML engine restores default, built-in, and custom font sizes'
+    flush(reloaded_controller)
+    assert evaluate('''(() => {
+        const assert = (ok, msg) => { if (!ok) throw Error(msg) }
+        const settings = JSON.parse(appSettings.composeSettingsString())
+        const preset = appSettings.savedProfiles.find(entry => entry.name === 'GNOME Ubuntu')
+        const legacyDefault = JSON.parse(preset.settings)
+        legacyDefault.profileFontScale = 0.8
+        settings.defaultProfileId = '' // Previous builds persisted the size but lost the source ID.
+        settings.profileMenuLimit = appSettings.maximumProfileMenuLimit
+        appSettings.storage.setSetting('_CURRENT_SETTINGS', JSON.stringify(settings))
+        appSettings.storage.setSetting('_CURRENT_PROFILE', JSON.stringify(legacyDefault))
+        appSettings.loadSettings()
+        const tabs = w => w.contentItem.children.find(item => item.addTab !== undefined)
+        createWindow()
+        const w = windowsModel.get(windowsModel.count - 1).window
+        const current = tabs(w)
+        assert(current.currentProfile.savedProfileId === preset.id && current.currentProfile.profileFontScale === 0.8,
+               'legacy Default recovers the named source and retains the saved size')
+        assert(JSON.parse(appSettings.savedProfiles.find(entry => entry.id === preset.id).settings).profileFontScale === 0.8,
+               'legacy size is recovered for named launches without requiring another save')
+        current.zoomCurrentTab(0.15)
+        const expected = current.currentProfile.fontScaling
+        assert(appSettings.saveProfileFontSize(current.currentProfile), 'saving from the recovered Default updates the preset')
+        const menu = w.menuBar.menuAt(0).menuAt(0)
+        const item = Array.from({length: menu.count}, (_, i) => menu.itemAt(i))
+            .find(item => item.profile?.id === preset.id)
+        item.triggered()
+        const fresh = tabs(windowsModel.get(windowsModel.count - 1).window).currentProfile
+        assert(fresh.savedProfileId === preset.id && Math.abs(fresh.fontScaling - expected) < 1e-9,
+               'launching the same profile by name uses the size saved from the legacy Default window')
+
+        legacyDefault.backgroundColor = '#4a4a4a'
+        appSettings.appendCustomProfile('One match', JSON.stringify(legacyDefault))
+        appSettings.appendCustomProfile('Another match', JSON.stringify(legacyDefault))
+        appSettings.storage.setSetting('_CURRENT_PROFILE', JSON.stringify(legacyDefault))
+        appSettings.loadSettings()
+        assert(appSettings.defaultProfile.savedProfileId === '', 'ambiguous legacy defaults remain independent')
+        return true
+    })()''', reloaded)
+    flush(reloaded_controller)
     assert not errors, errors
-    print('Verified profile isolation, keyboard shortcuts, and recent-profile launch menus')
+    print('Verified profile isolation, keyboard shortcuts, recent-profile menus, and saved font sizes')

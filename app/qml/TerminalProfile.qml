@@ -50,6 +50,7 @@ QtObject {
     readonly property int system_fonts: 1
 
     readonly property real baseFontScaling: 0.75
+    property string savedProfileId: "" // Library identity; not part of an exported profile.
     property real profileFontScale: 1.0
     property real fontZoomOffset: 0.0 // Session-local; never stored in a profile.
     property real fontScaling: 1.0
