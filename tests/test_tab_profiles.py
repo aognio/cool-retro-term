@@ -11,7 +11,7 @@ from pathlib import Path
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['QT_QUICK_BACKEND'] = 'software'
 os.environ['QT_QUICK_CONTROLS_STYLE'] = 'Fusion'
-from PySide6.QtCore import QObject, QUrl, Slot, qInstallMessageHandler
+from PySide6.QtCore import QObject, QPoint, Qt, QUrl, Slot, qInstallMessageHandler
 from PySide6.QtGui import QKeySequence, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -579,5 +579,101 @@ Item { property Item terminal }''',
                     .mainTerminal.session.initialWorkingDirectory === '/'
     })()''', preferences_root), 'startup applies the persisted window preferences and last working directory'
     flush(preferences_controller)
+
+    preview_window = evaluate('''Qt.createQmlObject(`
+        import QtQuick
+        import QtQuick.Window
+        import "." as CRT
+        Window {
+            width: 320; height: 200; visible: true
+            property var sampleProfile: CRT.TerminalProfile {}
+            property alias miniature: preview
+            CRT.ProfilePreview { id: preview; anchors.fill: parent; terminalProfile: sampleProfile }
+        }
+    `, appRoot, 'TestProfilePreview.qml')''')
+    flush()
+    assert evaluate('''(() => {
+        sampleProfile.apply({ preserveTerminalColors: true, backgroundColor: '#102030', fontColor: '#ddeeff',
+                              ambientLight: 0, frameSize: 0, screenCurvature: 0, rasterization: 4,
+                              bloom: 0, burnIn: 0, flickering: 0, horizontalSync: 0, glowingLine: 0,
+                              jitter: 0, staticNoise: 0, frameShininess: 0 })
+        const sample = miniature.source.sourceItem
+        return sample.color.toString() === '#102030' && sample.children[0].color.toString() === '#ddeeff' &&
+               sample.children[0].text.includes('#ff2b2b') &&
+               miniature.dynamicFragmentPath().endsWith('raster4_burn0_frame0_chroma1.frag.qsb') &&
+               !miniature.bloomActive && !miniature.burnInEffect.active
+    })()''', preview_window), 'modern preview uses the fixed sample colors and the native RGB shader'
+    assert evaluate('''(() => {
+        sampleProfile.apply({ preserveTerminalColors: false, chromaColor: 0, ambientLight: 0.3,
+                              rasterization: 1, bloom: 0.4, burnIn: 0.4, staticNoise: 0.25 })
+        return miniature.source.sourceItem.color.toString() === '#000000' &&
+               miniature.dynamicFragmentPath().endsWith('raster1_burn1_frame1_chroma0.frag.qsb') &&
+               miniature.bloomActive && miniature.burnInEffect.active
+    })()''', preview_window), 'retro preview uses the phosphor shader and enables the CRT passes'
+    QTest.qWait(750)
+    assert evaluate('miniature.effectsTime > 0 && !miniature.cursorLit', preview_window), 'live effects and cursor advance'
+    evaluate('miniature.active = false', preview_window)
+    stopped = evaluate('miniature.effectsTime', preview_window)
+    QTest.qWait(150)
+    assert evaluate('miniature.effectsTime', preview_window) == stopped
+    assert evaluate('!miniature.renderingActive && !miniature.source.live && !miniature.burnInEffect.active', preview_window)
+    preview_window.hide()
+    evaluate('miniature.active = true', preview_window)
+    flush()
+    assert evaluate('!miniature.renderingActive && !miniature.source.live', preview_window), 'a hidden window pauses its preview'
+
+    settings_window = evaluate('''(() => {
+        const window = windowsModel.get(1).window
+        window.showSettings()
+        return window.settingsWindow
+    })()''', preferences_root)
+    assert isinstance(settings_window, QWindow)
+    flush(preferences_controller)
+    assert settings_window.isActive()
+    evaluate('''(() => {
+        const items = Array.from(contentItem.children)
+        while (items.length) {
+            const item = items.pop()
+            if (item.addItem && item.itemAt(1)?.text === 'Profiles') {
+                item.currentIndex = 1
+                return
+            }
+            items.push(...Array.from(item.children))
+        }
+        throw Error('Profiles tab not found')
+    })()''', settings_window)
+    flush(preferences_controller)
+    hover_preview = evaluate('''(() => {
+        const items = Array.from(contentItem.children)
+        while (items.length) {
+            const item = items.pop()
+            if (item.profileAt !== undefined) return item
+            items.push(...Array.from(item.children))
+        }
+        throw Error('Profile hover preview not found')
+    })()''', settings_window)
+    row = evaluate('list.itemAtIndex(0).mapToItem(null, 20, list.itemAtIndex(0).height / 2)',
+                   hover_preview).toPoint()
+    recent = evaluate('JSON.stringify(appSettings.recentProfileIds)', preferences_root)
+    QTest.mouseMove(settings_window, row)
+    QTest.qWait(2600)
+    assert not evaluate('showing', hover_preview), 'the preview waits three seconds'
+    QTest.qWait(550)
+    assert evaluate('showing && previewLoaded', hover_preview), 'a stationary pointer opens the preview'
+    assert evaluate('JSON.stringify(appSettings.recentProfileIds)', preferences_root) == recent, 'hovering does not use the profile'
+    QTest.mouseMove(settings_window, row + QPoint(7, 0))
+    assert evaluate('!showing && previewLoaded', hover_preview), 'movement within the same row starts the fade immediately'
+    QTest.qWait(160)
+    assert not evaluate('previewLoaded', hover_preview), 'the fade releases the live renderer'
+    QTest.qWait(3000)
+    assert evaluate('showing', hover_preview), 'the delay restarts when the pointer settles'
+    QTest.mouseMove(settings_window, QPoint(4, 4))
+    assert not evaluate('showing', hover_preview), 'leaving the row dismisses the preview'
+    second_row = evaluate('list.itemAtIndex(1).mapToItem(null, 20, list.itemAtIndex(1).height / 2)',
+                          hover_preview).toPoint()
+    QTest.mouseClick(settings_window, Qt.MouseButton.LeftButton, pos=second_row)
+    assert evaluate('list.currentIndex', hover_preview) == 1, 'the hover handler does not intercept profile selection'
+    settings_window.hide()
+    flush(preferences_controller)
     assert not errors, errors
-    print('Verified profile persistence, launch preferences, folders, and keyboard shortcuts')
+    print('Verified profile persistence, launch options, and live hover previews')

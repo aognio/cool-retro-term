@@ -12,6 +12,7 @@ This file summarizes changes made in the `wip` fork since the upstream baseline 
 - Start in the user's home directory by default. `--workdir` can specify a different initial directory. **Last working directory** uses the current terminal's local directory when available, then falls back to the last valid directory or the default.
 - Save the current font size for a built-in or custom profile with ⌘⇧F on macOS or Ctrl+Shift+F on Linux. New windows and tabs using that profile start at its saved size, even after restarting. Other open sessions keep their current size.
 - Preserve terminal-provided ANSI colors in modern profiles while applying profile colors to the default foreground and background.
+- Hover over a name in **Preferences → Profiles** or the **More Profiles…** picker for three seconds to see a live CRT preview with fixed, colored sample text. Move the pointer to fade it out. Previews do not launch a shell or change the active profile.
 
 ## Local interaction and remote clipboard
 

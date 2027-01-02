@@ -31,6 +31,7 @@ Item{
     id: terminalContainer
     required property TerminalProfile terminalProfile
     required property string initialWorkingDirectory
+    required property real effectsTime
     signal sessionFinished()
 
     property size virtualResolution: Qt.size(kterminal.totalWidth, kterminal.totalHeight)
@@ -138,6 +139,7 @@ Item{
         localScrollbackOnly: appSettings.localScrollbackOnly
         copyOnSelect: appSettings.copyOnSelect
         visualUpdatesEnabled: terminalContainer.renderingActive
+        onImagePainted: burnInEffect.completelyUpdate()
 
         colorScheme: "cool-retro-term"
         // The legacy shader expects white-on-black input. Native RGB instead
@@ -359,6 +361,8 @@ Item{
         BurnInEffect {
             id: burnInEffect
             terminalProfile: terminalContainer.terminalProfile
+            inputSource: kterminalSource
+            effectsTime: terminalContainer.effectsTime
             renderingActive: terminalContainer.renderingActive
         }
     }

@@ -9,6 +9,8 @@
         <file>TerminalWindow.qml</file>
         <file>SettingsGeneralTab.qml</file>
         <file>SettingsProfilesTab.qml</file>
+        <file>ProfilePreview.qml</file>
+        <file>ProfileHoverPreview.qml</file>
         <file>ProfileScopeGroupBox.qml</file>
         <file>ProfileScopeText.qml</file>
         <file>PreprocessedTerminal.qml</file>

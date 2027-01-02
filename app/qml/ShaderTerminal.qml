@@ -19,6 +19,7 @@
 *******************************************************************************/
 
 import QtQuick 2.2
+import Qt5Compat.GraphicalEffects
 
 import "utils.js" as Utils
 
@@ -26,6 +27,12 @@ Item {
     id: shaderTerminal
     required property TerminalProfile terminalProfile
     property bool renderingActive: true
+    property real effectsTime: 0
+    property real normalizedWindowScale: 1
+    property real frameRadiusScale: 1
+    readonly property bool needsEffectClock: terminalProfile.flickering > 0 || terminalProfile.horizontalSync > 0 ||
+        terminalProfile.glowingLine > 0 || terminalProfile.jitter > 0 || terminalProfile.staticNoise > 0 ||
+        terminalProfile.burnIn > 0
 
     function dynamicFragmentPath() {
         var rasterMode = terminalProfile.rasterization;
@@ -53,13 +60,15 @@ Item {
 
     property ShaderEffectSource source
     property BurnInEffect burnInEffect
-    property ShaderEffectSource bloomSource
+    readonly property ShaderEffectSource bloomSource: bloomSourceLoader.item
+    readonly property bool bloomActive: renderingActive && source !== null &&
+                                       (terminalProfile.bloom > 0 || terminalProfile._frameShininess > 0)
 
     property color fontColor: terminalProfile.fontColor
     property color backgroundColor: terminalProfile.backgroundColor
 
-    property real screenCurvature: terminalProfile.screenCurvature * appSettings.screenCurvatureSize * terminalWindow.normalizedWindowScale
-    property real frameSize: terminalProfile.frameSize * terminalWindow.normalizedWindowScale
+    property real screenCurvature: terminalProfile.screenCurvature * appSettings.screenCurvatureSize * normalizedWindowScale
+    property real frameSize: terminalProfile.frameSize * normalizedWindowScale
 
     // A negative phosphor mix selects native terminal RGB in the color-capable shader.
     readonly property real chromaColor: terminalProfile.preserveTerminalColors ? -1 : terminalProfile.chromaColor
@@ -109,9 +118,7 @@ Item {
         // We progressively disable rasterization from 4x up to 2x resolution.
         property real rasterizationIntensity: Utils.smoothstep(2.0, 4.0, _screenDensity)
 
-        property real time: renderingActive && timeManager &&
-                            (flickering || horizontalSync || glowingLine || jitter || staticNoise || burnIn)
-                            ? timeManager.time : 0
+        property real time: renderingActive && needsEffectClock ? effectsTime : 0
         property ShaderEffectSource noiseSource: noiseShaderSource
 
         property real frameSize: parent.frameSize
@@ -162,6 +169,9 @@ Item {
             TerminalFrame {
                 id: terminalFrame
                 terminalProfile: shaderTerminal.terminalProfile
+                screenCurvature: shaderTerminal.screenCurvature
+                frameSize: shaderTerminal.frameSize
+                screenRadius: shaderTerminal.terminalProfile.screenRadius * shaderTerminal.frameRadiusScale
                 blending: false
                 anchors.fill: parent
             }
@@ -196,6 +206,33 @@ Item {
         fragmentShader: staticFragmentPath()
 
         onStatusChanged: if (log) console.log(log)
+    }
+
+    Loader {
+        id: bloomEffectLoader
+        active: shaderTerminal.bloomActive
+        asynchronous: true
+        width: parent.width * appSettings.bloomQuality
+        height: parent.height * appSettings.bloomQuality
+
+        sourceComponent: FastBlur {
+            radius: Utils.lint(16, 64, appSettings.bloomQuality)
+            source: shaderTerminal.source
+            transparentBorder: true
+        }
+    }
+
+    Loader {
+        id: bloomSourceLoader
+        active: shaderTerminal.bloomActive
+        asynchronous: true
+        sourceComponent: ShaderEffectSource {
+            sourceItem: bloomEffectLoader.item
+            wrapMode: ShaderEffectSource.Repeat
+            hideSource: true
+            smooth: true
+            visible: false
+        }
     }
 
     ShaderEffectSource {

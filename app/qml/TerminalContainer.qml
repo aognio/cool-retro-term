@@ -19,9 +19,6 @@
 *******************************************************************************/
 import QtQuick 2.2
 import QtQuick.Window
-import Qt5Compat.GraphicalEffects
-
-import "utils.js" as Utils
 
 ShaderTerminal {
     required property string initialWorkingDirectory
@@ -32,7 +29,8 @@ ShaderTerminal {
     signal sessionFinished()
 
     renderingActive: isActive && terminalWindow.visible && terminalWindow.visibility !== Window.Minimized
-    property bool loadBloomEffect: renderingActive && (terminalProfile.bloom > 0 || terminalProfile._frameShininess > 0)
+    normalizedWindowScale: terminalWindow.normalizedWindowScale
+    effectsTime: renderingActive && needsEffectClock ? timeManager.time : 0
 
     id: mainShader
     opacity: terminalProfile.windowOpacity * 0.3 + 0.7
@@ -44,7 +42,6 @@ ShaderTerminal {
         terminalWindow.width * Screen.devicePixelRatio * appSettings.windowScaling,
         terminalWindow.height * Screen.devicePixelRatio * appSettings.windowScaling
     )
-    bloomSource: bloomSourceLoader.item
 
     PreprocessedTerminal {
         id: terminal
@@ -53,6 +50,7 @@ ShaderTerminal {
         anchors.fill: parent
         isActive: mainShader.isActive
         renderingActive: mainShader.renderingActive
+        effectsTime: mainShader.effectsTime
         onSessionFinished: mainShader.sessionFinished()
     }
 
@@ -62,33 +60,5 @@ ShaderTerminal {
 
     function activate() {
         terminal.mainTerminal.forceActiveFocus()
-    }
-
-    //  EFFECTS  ////////////////////////////////////////////////////////////////
-    Loader {
-        id: bloomEffectLoader
-        active: loadBloomEffect
-        asynchronous: true
-        width: parent.width * appSettings.bloomQuality
-        height: parent.height * appSettings.bloomQuality
-
-        sourceComponent: FastBlur {
-            radius: Utils.lint(16, 64, appSettings.bloomQuality)
-            source: terminal.mainSource
-            transparentBorder: true
-        }
-    }
-    Loader {
-        id: bloomSourceLoader
-        active: loadBloomEffect
-        asynchronous: true
-        sourceComponent: ShaderEffectSource {
-            id: _bloomEffectSource
-            sourceItem: bloomEffectLoader.item
-            wrapMode: ShaderEffectSource.Repeat
-            hideSource: true
-            smooth: true
-            visible: false
-        }
     }
 }

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
+import ".." as CRT
 
 Menu {
     id: launchMenu
@@ -87,12 +88,20 @@ Menu {
                 Keys.onReturnPressed: picker.openSelected()
                 Keys.onEnterPressed: picker.openSelected()
                 ScrollBar.vertical: ScrollBar { }
+                CRT.ProfileHoverPreview {
+                    id: pickerHover
+                    parent: profileList
+                    list: profileList
+                    overlayParent: picker.contentItem
+                    profileAt: index => profileList.model[index]
+                }
                 delegate: ItemDelegate {
                     required property var modelData
                     required property int index
                     width: ListView.view.width
                     text: modelData.name
                     highlighted: ListView.isCurrentItem
+                    onPressed: pickerHover.dismiss()
                     onClicked: profileList.currentIndex = index
                     onDoubleClicked: picker.openSelected()
                 }

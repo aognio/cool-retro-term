@@ -35,13 +35,10 @@ ShaderEffect {
         0.125 + 0.750 * ambientLight
     )
 
-    property real screenCurvature: terminalProfile.screenCurvature * appSettings.screenCurvatureSize * terminalWindow.normalizedWindowScale
-
+    required property real screenCurvature
+    required property real frameSize
+    required property real screenRadius
     property real frameShininess: terminalProfile.frameShininess
-
-    property real frameSize: terminalProfile.frameSize * terminalWindow.normalizedWindowScale
-
-    property real screenRadius: terminalProfile.screenRadius
 
     property size viewportSize: Qt.size(width / appSettings.windowScaling, height / appSettings.windowScaling)
 

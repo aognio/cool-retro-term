@@ -24,6 +24,8 @@ import "utils.js" as Utils
 Loader {
     id: burnInEffect
     required property TerminalProfile terminalProfile
+    required property ShaderEffectSource inputSource
+    required property real effectsTime
     property bool renderingActive: true
 
     property ShaderEffectSource effectSource: item ? item.source : null
@@ -45,7 +47,7 @@ Loader {
     function completelyUpdate() {
         if (!item)
             return
-        let newTime = timeManager.time
+        let newTime = effectsTime
         if (newTime > lastUpdate) {
             prevLastUpdate = lastUpdate
             lastUpdate = newTime
@@ -55,7 +57,7 @@ Loader {
     }
 
     function restartBlurSource() {
-        prevLastUpdate = timeManager.time
+        prevLastUpdate = effectsTime
         lastUpdate = prevLastUpdate
         completelyUpdate()
     }
@@ -79,20 +81,11 @@ Loader {
 
             visible: false
 
-            Connections {
-                target: kterminal
-
-                onImagePainted: {
-                    completelyUpdate()
-                }
-            }
-            // Restart blurred source settings change.
+            // Restart the blurred source when its settings change.
             Connections {
                 target: terminalProfile.fontManager
 
-                onTerminalFontChanged: {
-                    burnInEffect.restartBlurSource()
-                }
+                function onTerminalFontChanged() { burnInEffect.restartBlurSource() }
             }
 
             Connections {
@@ -105,18 +98,14 @@ Loader {
             Connections {
                 target: appSettings
 
-                onBurnInQualityChanged: {
-                    burnInEffect.restartBlurSource()
-                }
+                function onBurnInQualityChanged() { burnInEffect.restartBlurSource() }
             }
         }
 
         ShaderEffect {
             id: burnInShaderEffect
 
-            property real time: timeManager.time
-
-            property variant txt_source: kterminalSource
+            property variant txt_source: burnInEffect.inputSource
             property variant burnInSource: burnInEffectSource
             property real burnInTime: burnInFadeTime
             property real burnInLastUpdate: burnInEffect.lastUpdate

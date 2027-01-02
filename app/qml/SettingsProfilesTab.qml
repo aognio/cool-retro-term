@@ -70,10 +70,18 @@ ColumnLayout {
                 ScrollBar.vertical: ScrollBar { }
                 Keys.onReturnPressed: profilesTab.loadProfile(currentIndex)
                 Keys.onEnterPressed: profilesTab.loadProfile(currentIndex)
+                ProfileHoverPreview {
+                    id: profilesHover
+                    parent: profilesView
+                    list: profilesView
+                    overlayParent: settings_window.contentItem
+                    profileAt: index => appSettings.savedProfiles[index]
+                }
                 delegate: ItemDelegate {
                     width: ListView.view.width
                     text: model.text
                     highlighted: ListView.isCurrentItem
+                    onPressed: profilesHover.dismiss()
                     onClicked: profilesView.currentIndex = index
                     onDoubleClicked: profilesTab.loadProfile(index)
                 }
